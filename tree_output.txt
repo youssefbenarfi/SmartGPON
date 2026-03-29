@@ -1,0 +1,184 @@
+﻿C:\Projets\SmartGPON
++---.config
+|       dotnet-tools.json
++---.vscode
+|       settings.json
++---Controllers
+|       AccountController.cs
+|       ApprovalsAuditControllers.cs
+|       BoitiersEtageController.cs
+|       BpisController.cs
+|       ClientsController.cs
+|       FatsController.cs
+|       FdtsController.cs
+|       HomeController.cs
+|       KioskProcessContext.cs
+|       NotificationsController.cs
+|       OltsController.cs
+|       ProjetsController.cs
+|       RbacControllerBase.cs
+|       ResourcesController.cs
+|       SecurityController.cs
+|       ShutdownController.cs
+|       TodoController.cs
+|       UsersController.cs
+|       ZonesController.cs
++---Core
+|   +---Entities
+|   |       GponEntities.cs
+|   +---Enums
+|   |       Enums.cs
+|   +---Interfaces
+|   |       IGponServices.cs
+|   |       IRbacServices.cs
++---Helpers
+|       RazorHelpers.cs
++---Infrastructure
+|   +---Data
+|   |       ApplicationDbContext.cs
+|   |       DatabaseInitializer.cs
+|   +---Helpers
+|   |       MimeHelper.cs
+|   +---Services
+|   |       ProgressionService.cs
+|   |       RbacServices.cs
+|   |       Services.cs
++---Migrations
++---Services
+|       TempUploadCleanupService.cs
++---sgfinal
++---SQL
+|       01_Schema.sql
+|       02_Procedures_Seed.sql
++---ViewComponents
+|       DeletionPendingBadgeViewComponent.cs
++---ViewModels
+|       LoginViewModel.cs
+|       UserManagementViewModels.cs
+|       ViewModels.cs
++---Views
+|   +---Account
+|   |       AccessDenied.cshtml
+|   |       Login.cshtml
+|   +---Approvals
+|   |       Index.cshtml
+|   +---AuditLogs
+|   |       Index.cshtml
+|   +---BoitiersEtage
+|   |       Create.cshtml
+|   |       Details.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Bpis
+|   |       Create.cshtml
+|   |       Details.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Clients
+|   |       Create.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Fats
+|   |       Create.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Fdts
+|   |       Create.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Home
+|   |       ArchitectureGpon.cshtml
+|   |       GponBuilder.cshtml
+|   |       Index.cshtml
+|   |       Tree.cshtml
+|   +---Notifications
+|   |       Index.cshtml
+|   +---Olts
+|   |       Create.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Projets
+|   |       Create.cshtml
+|   |       Details.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Resources
+|   |       Create.cshtml
+|   |       Edit.cshtml
+|   |       _FileList.cshtml
+|   |       _PendingDeletions.cshtml
+|   |       _UploadModal.cshtml
+|   +---Security
+|   |       Alerts.cshtml
+|   |       Index.cshtml
+|   |       LancerSimulation.cshtml
+|   |       RogueOlts.cshtml
+|   |       Simulations.cshtml
+|   +---Shared
+|   |   +---Components
+|   |   |   +---DeletionPendingBadge
+|   |   |   |       Default.cshtml
+|   |       Error.cshtml
+|   |       _Layout.cshtml
+|   |       _ValidationScripts.cshtml
+|   +---Todo
+|   |       Index.cshtml
+|   +---Users
+|   |       Create.cshtml
+|   |       Details.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|   +---Zones
+|   |       Create.cshtml
+|   |       Details.cshtml
+|   |       Edit.cshtml
+|   |       Index.cshtml
+|       _ViewImports.cshtml
+|       _ViewStart.cshtml
++---wwwroot
+|   +---css
+|   |       gpon-fileui.css
+|   |       gpon-modal.css
+|   |       gpon-todo.css
+|   |       site.css
+|   +---js
+|   |       gpon-architecture-filters.js
+|   |       gpon-fileui.js
+    appsettings.json
+    audit_debug.txt
+    audit_query.csv
+    b.txt
+    build_errors.txt
+    build_final.txt
+    build_log.txt
+    build_log2.txt
+    build_log3.txt
+    build_output.txt
+    build_output_utf8.txt
+    CreateDesktopShortcut.ps1
+    db_schema.csv
+    err.log
+    error500.html
+    errors.log
+    errors.txt
+    files_list.txt
+    head2.txt
+    head_output.txt
+    NuGet.Config
+    Program.cs
+    Relations_BaseDeDonnees.md
+    Relations_Vues.md
+    run_iso_err.log
+    run_iso_out.log
+    run_log.txt
+    SmartGPON.csproj
+    SmartGPON_AllInterfaces.html
+    SmartGPON_icon.ico
+    SmartGPON_Interfaces_Documentation.md
+    structure.txt
+    structure_clean.txt
+    test_results.txt
+    tree_output.txt
+    warn.log
+    _writetest.txt
+    _writetest2.txt

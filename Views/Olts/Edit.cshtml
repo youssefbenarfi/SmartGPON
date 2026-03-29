@@ -1,0 +1,68 @@
+@model SmartGPON.Web.ViewModels.OltUpdateVM
+@{ ViewData["Title"] = "Modifier OLT"; }
+
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+
+<div class="gpon-overlay">
+  <div class="gpon-modal">
+    <div class="gpon-modal-header">
+      <h5><i class="bi bi-pencil me-2"></i>Modifier OLT</h5>
+      <a href="@Url.Action("Index")" class="btn-close-modal">✕</a>
+    </div>
+    <div class="gpon-modal-body">
+      <form asp-action="Edit" method="post">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <div class="row g-3">
+          <div class="col-12">
+            <label asp-for="Nom" class="form-label text-muted small mb-1">Nom <span class="text-danger">*</span></label>
+            <input asp-for="Nom" class="form-control">
+            <span asp-validation-for="Nom" class="text-danger small"></span>
+          </div>
+          <div class="col-12">
+            <label asp-for="ZoneId" class="form-label text-muted small mb-1">Zone <span class="text-danger">*</span></label>
+            <select asp-for="ZoneId" class="form-select">
+              <option value="">— Sélectionner une zone —</option>
+              @if (ViewBag.Zones != null)
+              {
+                foreach (var z in (IEnumerable<SmartGPON.Core.Entities.Zone>)ViewBag.Zones)
+                {
+                  <option value="@z.Id">@z.Nom (@(z.Projet?.Nom ?? ""))</option>
+                }
+              }
+            </select>
+            <span asp-validation-for="ZoneId" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="IpAddress" class="form-label text-muted small mb-1">Adresse IP</label>
+            <input asp-for="IpAddress" class="form-control">
+            <span asp-validation-for="IpAddress" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="NbrePorts" class="form-label text-muted small mb-1">Ports</label>
+            <input asp-for="NbrePorts" class="form-control" type="number" min="1">
+            <span asp-validation-for="NbrePorts" class="text-danger small"></span>
+          </div>
+        </div>
+        <div class="mt-3 px-1">
+          <div class="form-check">
+            <input asp-for="IsTracked" class="form-check-input" type="checkbox" />
+            <label class="form-check-label text-muted small" asp-for="IsTracked">Inclure dans le suivi de progression</label>
+          </div>
+        </div>
+        <div class="gpon-modal-footer">
+          <a href="@Url.Action("Index")" class="btn-cancel">Annuler</a>
+          <button type="submit" class="btn sg-btn sg-btn-primary">
+            <i class="bi bi-check2 me-1"></i>Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+  @if (!ViewData.ModelState.IsValid) {
+    <script>document.querySelector('.gpon-modal')?.scrollIntoView({behavior:'smooth'});</script>
+  }
+}

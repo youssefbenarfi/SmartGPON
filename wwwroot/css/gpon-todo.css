@@ -1,0 +1,283 @@
+/* ============================================================ */
+/* SmartGPON — wwwroot/css/gpon-todo.css                        */
+/* Todo Liste + Notification Popup                               */
+/* ============================================================ */
+
+/* ── Layout 2 colonnes ─────────────────────────────────────── */
+.sg-todo-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (max-width: 768px) {
+    .sg-todo-layout { grid-template-columns: 1fr; }
+    .sg-todo-mobile-tabs { display: flex !important; }
+    .sg-todo-panel[data-mobile-hide] { display: none; }
+    .sg-todo-panel[data-mobile-show] { display: block !important; }
+}
+
+/* ── Panel card ────────────────────────────────────────────── */
+.sg-todo-panel {
+    background: var(--color-bg-surface, #1e2535);
+    border: 1px solid var(--color-border, rgba(255,255,255,0.08));
+    border-radius: 8px;
+    padding: 1rem;
+    min-height: 300px;
+}
+
+.sg-todo-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-muted, #8899aa);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--color-border, rgba(255,255,255,0.08));
+}
+
+/* ── Zone card (cliquable) ─────────────────────────────────── */
+.sg-todo-zone-card {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border, rgba(255,255,255,0.08));
+    background: var(--color-bg-card, rgba(255,255,255,0.02));
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+.sg-todo-zone-card:hover {
+    border-color: var(--color-telecom-blue, #3b82f6);
+    background: rgba(59,130,246,0.05);
+}
+.sg-todo-zone-card.active {
+    border-color: var(--color-telecom-blue, #3b82f6);
+    background: rgba(59,130,246,0.08);
+}
+.sg-todo-zone-card .sg-zone-name {
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 6px;
+    color: var(--color-text-main, #e2e8f0);
+}
+
+/* ── Entité row ────────────────────────────────────────────── */
+.sg-todo-entity-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-border, rgba(255,255,255,0.06));
+    font-size: 12px;
+}
+.sg-todo-entity-row:last-child { border-bottom: none; }
+.sg-entity-type-badge {
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(59,130,246,0.15);
+    color: var(--color-telecom-blue, #3b82f6);
+    border-radius: 3px;
+    padding: 1px 5px;
+    flex-shrink: 0;
+    min-width: 34px;
+    text-align: center;
+}
+.sg-entity-nom {
+    flex: 1;
+    color: var(--color-text-main, #e2e8f0);
+    font-size: 12px;
+}
+.sg-badge-auto {
+    font-size: 9px;
+    background: rgba(25,135,84,0.2);
+    color: #198754;
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-weight: 600;
+}
+
+/* ── Chips statut ──────────────────────────────────────────── */
+.sg-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 500;
+    border-radius: 4px;
+    padding: 2px 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.sg-chip:hover:not(.sg-chip-readonly) { opacity: 0.8; transform: scale(0.97); }
+
+.sg-chip-0, .sg-chip-nonfait {
+    background: rgba(108,117,125,0.15);
+    color: #8899aa;
+    border-color: rgba(108,117,125,0.3);
+}
+.sg-chip-1, .sg-chip-encours {
+    background: rgba(59,130,246,0.15);
+    color: var(--color-telecom-blue, #3b82f6);
+    border-color: rgba(59,130,246,0.3);
+}
+.sg-chip-2, .sg-chip-termine {
+    background: hsl(220,60%,92%);
+    color: hsl(220,60%,40%);
+    border-color: hsl(220,60%,75%);
+}
+.sg-chip-readonly {
+    cursor: default !important;
+    pointer-events: none;
+    opacity: 0.8;
+}
+
+/* Badge Pré-installé — hors calcul progression */
+.sg-chip-preinstall {
+    background: rgba(108,117,125,0.12);
+    color: var(--color-text-muted, #8899aa);
+    border-color: rgba(108,117,125,0.2);
+    font-style: italic;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* ── Barre progression ─────────────────────────────────────── */
+.sg-prog-bar-wrap {
+    width: 100%;
+    height: 5px;
+    background: var(--color-border, rgba(255,255,255,0.08));
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 6px;
+}
+.sg-prog-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.4s ease;
+}
+
+/* M3 — Classes couleur barre (pas de style inline couleur) */
+.sg-prog-low  { background: #dc3545; }   /* 0-33%   rouge  */
+.sg-prog-mid  { background: #fd7e14; }   /* 34-66%  orange */
+.sg-prog-high { background: var(--color-telecom-blue, #3b82f6); } /* 67-99% */
+.sg-prog-done { background: #198754; }   /* 100%    vert   */
+
+.sg-prog-pct {
+    font-size: 11px;
+    color: var(--color-text-muted, #8899aa);
+    text-align: right;
+    margin-top: 3px;
+}
+
+/* ── Notification Popup ────────────────────────────────────── */
+.sg-notif-popup {
+    position: fixed;
+    top: 54px;
+    right: 16px;
+    width: 360px;
+    max-height: 480px;
+    overflow-y: auto;
+    background: var(--color-bg-surface, #1e2535);
+    border: 1px solid var(--color-border, rgba(255,255,255,0.12));
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    z-index: 9999;
+    padding: 0;
+    flex-direction: column;
+}
+.sg-notif-popup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--color-border, rgba(255,255,255,0.08));
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-muted, #8899aa);
+    position: sticky;
+    top: 0;
+    background: inherit;
+}
+.sg-notif-item {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--color-border, rgba(255,255,255,0.06));
+    font-size: 12px;
+}
+.sg-notif-item:last-child { border-bottom: none; }
+.sg-notif-item:hover { background: rgba(255,255,255,0.03); }
+.sg-notif-desc {
+    color: var(--color-text-main, #e2e8f0);
+    line-height: 1.4;
+}
+.sg-notif-meta {
+    font-size: 10px;
+    color: var(--color-text-muted, #8899aa);
+    margin-top: 3px;
+}
+.sg-notif-empty {
+    padding: 24px;
+    text-align: center;
+    color: var(--color-text-muted, #8899aa);
+    font-size: 12px;
+}
+
+/* ── Placeholder vide ──────────────────────────────────────── */
+.sg-todo-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 24px;
+    color: var(--color-text-muted, #8899aa);
+    font-size: 13px;
+    opacity: 0.6;
+    gap: 8px;
+    text-align: center;
+}
+.sg-todo-placeholder i { font-size: 28px; }
+
+/* ── Filtres combobox ──────────────────────────────────────── */
+.sg-todo-filters {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    align-items: flex-end;
+}
+.sg-todo-filters .form-select,
+.sg-todo-filters .sg-combobox {
+    flex: 1;
+    max-width: 320px;
+    min-width: 180px;
+    font-size: 13px;
+    background: var(--color-bg-surface, #1e2535);
+    border-color: var(--color-border, rgba(255,255,255,0.15));
+    color: var(--color-text-main, #e2e8f0);
+}
+@media (max-width: 768px) {
+    .sg-todo-filters { flex-direction: column; }
+    .sg-todo-filters .form-select,
+    .sg-todo-filters .sg-combobox { max-width: 100%; }
+}
+
+/* ── Mobile tabs ───────────────────────────────────────────── */
+.sg-todo-mobile-tabs {
+    display: none;
+    gap: 0;
+    margin-bottom: 1rem;
+    border-bottom: 2px solid var(--color-border, rgba(255,255,255,0.08));
+}
+.sg-todo-mobile-tabs .nav-link {
+    font-size: 13px;
+    color: var(--color-text-muted, #8899aa);
+    padding: 6px 16px;
+}
+.sg-todo-mobile-tabs .nav-link.active {
+    color: var(--color-telecom-blue, #3b82f6);
+    border-bottom: 2px solid var(--color-telecom-blue, #3b82f6);
+    margin-bottom: -2px;
+}

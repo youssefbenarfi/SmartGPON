@@ -1,0 +1,449 @@
+@model SmartGPON.Web.ViewModels.AssignmentsIndexViewModel
+@using SmartGPON.Core.Enums
+@{ ViewData["Title"] = "Affectations"; }
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+
+<div class="page-header">
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Accueil</a></li>
+          <li class="breadcrumb-item active">Affectations</li>
+        </ol>
+      </nav>
+      <h1 class="h4 mb-0 fw-500"><i class="bi bi-people-fill me-2"></i>Gestion des affectations</h1>
+    </div>
+    @if (!Model.IsTech)
+    {
+      <button onclick="openCreateModal()" class="btn sg-btn sg-btn-primary">
+        <i class="bi bi-link-45deg me-1"></i>Nouvelle affectation
+      </button>
+    }
+  </div>
+</div>
+
+<div class="page-body">
+  <!-- Filtres client-side -->
+  <div class="sg-card mb-3">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <input type="search" id="srch-assign" class="form-control form-control-sm" style="max-width:220px" placeholder="Nom / Prénom...">
+      <select id="filter-projet" class="form-select form-select-sm" style="max-width:200px">
+        <option value="">Tous les projets</option>
+        @foreach (var p in Model.Projets)
+        { <option value="@p.Nom">@p.Nom</option> }
+      </select>
+      <select id="filter-zone" class="form-select form-select-sm" style="max-width:180px">
+        <option value="">Toutes les zones</option>
+        @foreach (var z in Model.Zones)
+        { <option value="@z.Nom">@z.Nom</option> }
+      </select>
+      <select id="filter-poste" class="form-select form-select-sm" style="max-width:160px">
+        <option value="">Tous les postes</option>
+        <option value="Chef">Chef</option>
+        <option value="T.Terrain">T.Terrain</option>
+        <option value="T.Dessin">T.Dessin</option>
+      </select>
+      <button class="btn sg-btn sg-btn-outline btn-sm" onclick="resetFilters()">
+        <i class="bi bi-x-circle me-1"></i>Réinitialiser
+      </button>
+    </div>
+  </div>
+
+  <div class="sg-card">
+    <table class="sg-table" id="tbl-assignments">
+      <thead>
+        <tr>
+          <th>Utilisateur</th>
+          <th>Poste</th>
+          <th>Spécialité</th>
+          <th>Projet(s)</th>
+          <th>Zone(s)</th>
+          <th style="width:120px">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var row in Model.UserRows)
+        {
+          <tr data-name="@row.FullName.ToLower()"
+              data-poste="@row.PosteBadge"
+              data-projets="@string.Join(",", row.ProjetsNoms)"
+              data-zones="@string.Join(",", row.ZonesNoms)">
+            <td class="fw-500">@row.FullName</td>
+            <td>
+              <span class="badge-status @row.PosteBadgeCss clickable-filter"
+                    onclick="applyFilter('filter-poste', '@row.PosteBadge')"
+                    title="Filtrer par ce poste" style="cursor:pointer">@row.PosteBadge</span>
+            </td>
+            <td class="text-muted small">@(row.Specialite ?? "—")</td>
+            <td>
+              @foreach (var p in row.ProjetsNoms)
+              {
+                <span class="badge bg-light text-dark border me-1 clickable-filter"
+                      onclick="applyFilter('filter-projet', '@p')"
+                      title="Filtrer par ce projet" style="cursor:pointer; font-size:0.78em">@p</span>
+              }
+              @if (!row.ProjetsNoms.Any()) { <span class="text-muted small">—</span> }
+            </td>
+            <td>
+              @foreach (var z in row.ZonesNoms)
+              {
+                <span class="badge bg-light text-dark border me-1 clickable-filter"
+                      onclick="applyFilter('filter-zone', '@z')"
+                      title="Filtrer par cette zone" style="cursor:pointer; font-size:0.78em">@z</span>
+              }
+              @if (!row.ZonesNoms.Any()) { <span class="text-muted small">—</span> }
+            </td>
+            <td>
+              <div class="d-flex gap-1">
+                <button type="button" class="btn sg-btn sg-btn-outline btn-sm" title="Détails profil"
+                        onclick="openDetailsPopup('@row.UserId')">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <button type="button" class="btn sg-btn sg-btn-outline btn-sm" title="Gérer affectations"
+                        onclick="openUserAssignmentsPopup('@row.UserId')">
+                  <i class="bi bi-link-45deg"></i>
+                </button>
+                @if (row.CanManage)
+                {
+                  <button type="button" class="btn sg-btn sg-btn-danger btn-sm" title="Supprimer toutes les affectations"
+                          onclick="deleteAllUserAssignments('@row.UserId', '@row.FullName')">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+        @if (!Model.UserRows.Any())
+        {
+          <tr><td colspan="6" class="text-center text-muted py-4">Aucun utilisateur à afficher.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- POPUP DÉTAILS PROFIL (lecture seule) -->
+<div id="details-popup" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9998;align-items:center;justify-content:center;">
+  <div style="background:#fff;border-radius:8px;width:100%;max-width:520px;box-shadow:0 10px 30px rgba(0,0,0,0.2);max-height:90vh;overflow-y:auto;">
+    <div style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
+      <h5 class="m-0 fw-600" style="color:var(--color-navy)"><i class="bi bi-person me-2"></i>Détails utilisateur</h5>
+      <button type="button" class="btn-close" onclick="closeDetailsPopup()" aria-label="Close"></button>
+    </div>
+    <div id="details-content" style="padding:20px;">
+      <div class="text-center text-muted">Chargement...</div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL WRAPPER (pattern OLT) -->
+<div id="sg-modal-overlay" class="gpon-overlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+  <div class="gpon-modal" style="background:#fff;border-radius:8px;width:100%;max-width:500px;box-shadow:0 10px 30px rgba(0,0,0,0.2);display:flex;flex-direction:column;max-height:90vh;">
+    <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
+      <h5 id="modal-title" class="m-0 fw-600" style="color:var(--color-navy)"></h5>
+      <button type="button" class="btn-close" onclick="closeModal()" aria-label="Close"></button>
+    </div>
+    <div class="modal-body" style="padding:20px;overflow-y:auto;">
+      <form id="sg-active-form" method="post"></form>
+    </div>
+    <div class="modal-footer" style="padding:16px 20px;border-top:1px solid #eee;display:flex;justify-content:flex-end;gap:10px;">
+      <button type="button" class="btn sg-btn sg-btn-outline" onclick="closeModal()">Annuler</button>
+      <button type="submit" form="sg-active-form" id="btn-modal-save" class="btn sg-btn sg-btn-primary">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- TEMPLATE: Nouvelle affectation -->
+<template id="template-create-assignment">
+  @Html.AntiForgeryToken()
+  <div class="mb-3">
+    <label class="form-label fw-500">Utilisateur <span class="text-danger">*</span></label>
+    <select name="UserId" class="form-select" required onchange="autoFillUserInfo(this)">
+      <option value="">— Sélectionner —</option>
+      @foreach (var u in Model.AssignableUsers)
+      {
+        <option value="@u.Id"
+                data-poste="@u.PosteBadge"
+                data-specialite="@(u.Specialite ?? "")"
+                data-postetype="@((int)u.PosteType)">
+          @u.FullName
+        </option>
+      }
+    </select>
+    <span class="text-danger small field-validation-valid" data-valmsg-for="UserId"></span>
+  </div>
+  <div class="row g-2 mb-3">
+    <div class="col-6">
+      <label class="form-label fw-500 text-muted small">Poste</label>
+      <input type="text" class="form-control form-control-sm display-poste" readonly placeholder="—" />
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500 text-muted small">Spécialité</label>
+      <input type="text" class="form-control form-control-sm display-specialite" readonly placeholder="—" />
+    </div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label fw-500">Projet <span class="text-danger">*</span></label>
+    <select name="ProjetId" class="form-select" required onchange="onProjetChanged(this)">
+      <option value="">— Sélectionner —</option>
+      @foreach (var p in Model.Projets)
+      { <option value="@p.Id">@p.Nom</option> }
+    </select>
+    <span class="text-danger small field-validation-valid" data-valmsg-for="ProjetId"></span>
+  </div>
+  <div class="mb-3">
+    <label class="form-label fw-500">Type d'affectation <span class="text-danger">*</span></label>
+    <select name="AssignmentType" class="form-select" required>
+      <option value="">— Sélectionner —</option>
+      <option value="@((int)AssignmentType.ChefProjet)">Chef Projet</option>
+      <option value="@((int)AssignmentType.TechTerrain)">Tech Terrain</option>
+      <option value="@((int)AssignmentType.TechDessin)">Tech Dessin</option>
+    </select>
+    <span class="text-danger small field-validation-valid" data-valmsg-for="AssignmentType"></span>
+  </div>
+  <div class="mb-3" id="zone-container">
+    <label class="form-label fw-500">Zone <span class="text-muted small">(optionnel)</span></label>
+    <select name="ZoneId" class="form-select" id="zone-select">
+      <option value="">— Tout le projet —</option>
+    </select>
+  </div>
+</template>
+
+@section Scripts {
+<script>
+const zonesData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+    Model.Zones.Select(z => new { id = z.Id, nom = z.Nom, projetId = z.ProjetId })
+));
+
+// ── Modal helpers ─────────────────────────────────────────
+function closeModal() {
+  document.getElementById('sg-modal-overlay').style.display = 'none';
+  document.getElementById('sg-active-form').innerHTML = '';
+  // Réinitialiser la largeur à 500px (défaut OLT) pour éviter pollution croisée
+  var modalBox = document.querySelector('.gpon-modal');
+  if (modalBox) modalBox.style.maxWidth = '500px';
+}
+
+function openCreateModal() {
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = document.getElementById('template-create-assignment').innerHTML;
+  form.setAttribute('action', '@Url.Action("AssignmentCreate")');
+  document.getElementById('modal-title').innerHTML = '<i class="bi bi-link-45deg me-2"></i>Nouvelle affectation';
+  document.getElementById('btn-modal-save').style.display = '';
+  // Popup plus large : 5 champs
+  var modalBox = document.querySelector('.gpon-modal');
+  if (modalBox) modalBox.style.maxWidth = '600px';
+  document.getElementById('sg-modal-overlay').style.display = 'flex';
+}
+
+// ── Popup Affectations existantes (lecture seule + gestion) ─
+async function openUserAssignmentsPopup(userId) {
+  document.getElementById('modal-title').innerHTML = '<i class="bi bi-link-45deg me-2"></i>Affectations';
+  document.getElementById('btn-modal-save').style.display = 'none';
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = '<div class="text-center text-muted py-4"><i class="bi bi-arrow-repeat"></i> Chargement...</div>';
+  var modalBox = document.querySelector('.gpon-modal');
+  if (modalBox) modalBox.style.maxWidth = '600px';
+  document.getElementById('sg-modal-overlay').style.display = 'flex';
+
+  try {
+    var res = await fetch('@Url.Action("UserAssignmentsJson")' + '?userId=' + encodeURIComponent(userId));
+    if (!res.ok) throw new Error();
+    var d = await res.json();
+
+    document.getElementById('modal-title').innerHTML =
+      '<i class="bi bi-link-45deg me-2"></i>' + d.fullName +
+      ' <span class="badge-status ms-2" style="font-size:0.7em">' + d.posteBadge + '</span>';
+
+    var html = '';
+    if (d.specialite) {
+      html += '<div class="mb-3 text-muted small"><i class="bi bi-star me-1"></i>Spécialité : <strong>' + d.specialite + '</strong></div>';
+    }
+
+    if (d.assignments && d.assignments.length > 0) {
+      html += '<table class="sg-table"><thead><tr><th>Projet</th><th>Type</th><th>Zone</th><th></th></tr></thead><tbody>';
+      d.assignments.forEach(function(a) {
+        html += '<tr>' +
+          '<td>' + a.projetNom + '</td>' +
+          '<td><span class="badge bg-secondary">' + a.assignmentType + '</span></td>' +
+          '<td class="text-muted small">' + (a.zoneNom || '—') + '</td>' +
+          '<td>';
+        @if (Model.IsSuperviseur || Model.IsChef) {
+          @Html.Raw("html += '<button class=\"btn sg-btn sg-btn-danger btn-sm\" onclick=\"deleteAssignment(' + a.id + ')\" title=\"Supprimer\"><i class=\"bi bi-trash\"></i></button>';");
+        }
+        html += '</td></tr>';
+      });
+      html += '</tbody></table>';
+    } else {
+      html += '<div class="text-muted text-center py-3">Aucune affectation active.</div>';
+    }
+    form.innerHTML = html;
+  } catch(err) {
+    form.innerHTML = '<div class="text-danger">Erreur de chargement.</div>';
+  }
+}
+
+// ── Popup Détails Profil (depuis UsersController) ─────────
+function closeDetailsPopup() {
+  document.getElementById('details-popup').style.display = 'none';
+}
+
+async function openDetailsPopup(userId) {
+  document.getElementById('details-popup').style.display = 'flex';
+  document.getElementById('details-content').innerHTML = '<div class="text-center text-muted">Chargement...</div>';
+  try {
+    var res = await fetch('@Url.Action("UserDetails", "Users")' + '?id=' + encodeURIComponent(userId));
+    if (!res.ok) throw new Error();
+    var d = await res.json();
+    var posteBadges = { 0:'Admin', 1:'Chef', 2:'T.Terrain', 3:'T.Dessin', 4:'Lec' };
+    var posteCss = { 0:'status-online', 1:'status-warning', 2:'status-info', 3:'status-info', 4:'status-offline' };
+    document.getElementById('details-content').innerHTML =
+      '<div class="d-flex align-items-center gap-3 mb-3">' +
+        '<div style="width:56px;height:56px;background:var(--color-telecom-blue);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:bold;">' + d.fullName.substring(0,2).toUpperCase() + '</div>' +
+        '<div><div class="fw-600 fs-5">' + d.fullName + '</div><div class="text-muted small">' + d.email + '</div>' +
+        '<div class="mt-1"><span class="badge-status ' + (posteCss[d.posteType]||'') + '">' + (posteBadges[d.posteType]||'?') + '</span>' +
+        (d.isActive ? ' <span class="badge-status status-online ms-1">Actif</span>' : ' <span class="badge-status status-offline ms-1">Inactif</span>') +
+        '</div></div></div>' +
+      '<dl class="row mb-0">' +
+        (d.specialite ? '<dt class="col-4 text-muted small">Spécialité</dt><dd class="col-8 small">' + d.specialite + '</dd>' : '') +
+        '<dt class="col-4 text-muted small">Rôle Identity</dt><dd class="col-8 small">' + d.role + '</dd>' +
+      '</dl>';
+  } catch(err) {
+    document.getElementById('details-content').innerHTML = '<div class="text-danger">Erreur de chargement.</div>';
+  }
+}
+
+// ── Auto-fill Poste + Spécialité (DOM traversal — pas d'ID) ─
+function autoFillUserInfo(sel) {
+  var opt = sel.options[sel.selectedIndex];
+  var container = sel.closest('form') || sel.closest('.modal-content') || document;
+  var inputPoste = container.querySelector('.display-poste');
+  var inputSpec  = container.querySelector('.display-specialite');
+  if (inputPoste) inputPoste.value = opt.dataset.poste || '';
+  if (inputSpec)  inputSpec.value  = opt.dataset.specialite || '';
+}
+
+// ── Cascade Projet → Zone ─────────────────────────────────
+function onProjetChanged(sel) {
+  var projetId = parseInt(sel.value);
+  var container = sel.closest('form') || document;
+  var zoneSel = container.querySelector('[name="ZoneId"]');
+  if (!zoneSel) return;
+  zoneSel.innerHTML = '<option value="">— Tout le projet —</option>';
+  if (!projetId) return;
+  zonesData.filter(function(z) { return z.projetId === projetId; }).forEach(function(z) {
+    var opt = document.createElement('option');
+    opt.value = z.id;
+    opt.textContent = z.nom;
+    zoneSel.appendChild(opt);
+  });
+}
+
+// ── Supprimer une affectation individuelle ────────────────
+async function deleteAssignment(id) {
+  if (!confirm('Supprimer cette affectation ?')) return;
+  var token = document.querySelector('[name="__RequestVerificationToken"]');
+  if (!token) { alert('Token CSRF manquant.'); return; }
+  try {
+    var res = await fetch('@Url.Action("AssignmentDelete")', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/x-www-form-urlencoded', 'X-Requested-With':'XMLHttpRequest' },
+      body: 'id=' + id + '&__RequestVerificationToken=' + encodeURIComponent(token.value)
+    });
+    var data = await res.json();
+    if (data.success && !data.pendingApproval) { closeModal(); window.location.reload(); }
+    else if (data.pendingApproval) { alert(data.message || 'Demande envoyée.'); closeModal(); }
+    else alert('Erreur : ' + JSON.stringify(data.errors));
+  } catch(err) { alert('Erreur réseau.'); }
+}
+
+// ── Supprimer toutes les affectations d'un user ───────────
+async function deleteAllUserAssignments(userId, userName) {
+  if (!confirm('Supprimer toutes les affectations de ' + userName + ' ?')) return;
+  // Récupérer les IDs puis supprimer un par un
+  try {
+    var res = await fetch('@Url.Action("UserAssignmentsJson")' + '?userId=' + encodeURIComponent(userId));
+    var d = await res.json();
+    var token = document.querySelector('[name="__RequestVerificationToken"]');
+    if (!token || !d.assignments) return;
+    for (var a of d.assignments) {
+      await fetch('@Url.Action("AssignmentDelete")', {
+        method: 'POST',
+        headers: { 'Content-Type':'application/x-www-form-urlencoded', 'X-Requested-With':'XMLHttpRequest' },
+        body: 'id=' + a.id + '&__RequestVerificationToken=' + encodeURIComponent(token.value)
+      });
+    }
+    window.location.reload();
+  } catch(err) { alert('Erreur réseau.'); }
+}
+
+// ── Handler Submit global (pattern OLT) ──────────────────
+function clearValidation(form) {
+  form.querySelectorAll('.field-validation-valid').forEach(function(el) { el.textContent = ''; });
+}
+
+document.addEventListener('submit', async function(e) {
+  if (e.target.id !== 'sg-active-form') return;
+  e.preventDefault();
+  var form = e.target;
+  clearValidation(form);
+  var fd = new FormData(form);
+  var usp = new URLSearchParams(fd);
+  try {
+    var res = await fetch(form.action, {
+      method: 'POST', body: usp,
+      headers: { 'X-Requested-With':'XMLHttpRequest', 'Content-Type':'application/x-www-form-urlencoded' }
+    });
+    if (!res.ok) throw new Error('Erreur réseau');
+    var data = await res.json();
+    if (data.success && !data.pendingApproval) { closeModal(); window.location.reload(); }
+    else if (data.pendingApproval) { alert(data.message || 'Demande envoyée pour approbation.'); closeModal(); }
+    else if (data.errors) {
+      for (var key in data.errors) {
+        var span = form.querySelector('[data-valmsg-for="' + key + '"]');
+        if (span) span.textContent = data.errors[key];
+      }
+    }
+  } catch(err) { alert("Une erreur est survenue."); }
+});
+
+// ── Filtres client-side ──────────────────────────────────
+function applyFilter(selectId, value) {
+  var sel = document.getElementById(selectId);
+  if (sel) { sel.value = value; filterTable(); }
+}
+
+function resetFilters() {
+  ['srch-assign','filter-projet','filter-zone','filter-poste'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  filterTable();
+}
+
+function filterTable() {
+  var s = document.getElementById('srch-assign').value.toLowerCase();
+  var fp = document.getElementById('filter-projet').value.toLowerCase();
+  var fz = document.getElementById('filter-zone').value.toLowerCase();
+  var fpo = document.getElementById('filter-poste').value.toLowerCase();
+
+  document.querySelectorAll('#tbl-assignments tbody tr').forEach(function(r) {
+    var show = true;
+    if (s && !(r.dataset.name && r.dataset.name.includes(s))) show = false;
+    if (fp && !(r.dataset.projets && r.dataset.projets.toLowerCase().includes(fp))) show = false;
+    if (fz && !(r.dataset.zones && r.dataset.zones.toLowerCase().includes(fz))) show = false;
+    if (fpo && !(r.dataset.poste && r.dataset.poste.toLowerCase() === fpo)) show = false;
+    r.style.display = show ? '' : 'none';
+  });
+}
+
+document.getElementById('srch-assign').addEventListener('input', filterTable);
+document.getElementById('filter-projet').addEventListener('change', filterTable);
+document.getElementById('filter-zone').addEventListener('change', filterTable);
+document.getElementById('filter-poste').addEventListener('change', filterTable);
+
+// Injecter le token CSRF dans la page pour les fetch() inline
+</script>
+@Html.AntiForgeryToken()
+}

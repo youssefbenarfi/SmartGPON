@@ -1,0 +1,373 @@
+@* ============================================================
+   SmartGPON — Views/Todo/Index.cshtml
+   Layout : Filtres en haut · Deux colonnes (Zones | Équipements)
+   ============================================================ *@
+@using SmartGPON.Helpers
+@{
+    ViewData["Title"] = "Liste des tâches";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@* gpon-modal.css contient les styles sg-combobox (position:absolute sur la liste) *@
+<link rel="stylesheet" href="~/css/gpon-modal.css" asp-append-version="true" />
+
+@* ── Header ─────────────────────────────────────────────────── *@
+<div class="page-header">
+    <div class="d-flex align-items-center justify-content-between">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Accueil</a></li>
+                    <li class="breadcrumb-item active">Liste des tâches</li>
+                </ol>
+            </nav>
+            <h1 class="h4 mb-0 fw-500"><i class="bi bi-check2-all me-2"></i>Liste des tâches</h1>
+        </div>
+    </div>
+</div>
+
+<div class="page-body">
+
+@* ══════════════════════════════════════════════════════════════
+   FILTRES — copie exacte du style ArchitectureGpon.cshtml
+   (sg-card · h2 Filtres · label + sg-combobox mb-3 par filtre)
+   Disposés en row Bootstrap pour l'horizontal
+   ══════════════════════════════════════════════════════════════ *@
+<div class="sg-card mb-3">
+    <h2 class="h6 mb-3 fw-600">
+        <i class="bi bi-funnel me-2"></i>Filtres
+        <span id="todo-loading" class="ms-3" style="display:none;font-size:12px;font-weight:400;color:var(--color-text-muted)">
+            <i class="bi bi-arrow-repeat"></i> Chargement…
+        </span>
+    </h2>
+
+    <div class="row g-3">
+
+        <!-- FILTRE 1 — CLIENT (copie exacte ArchitectureGpon) -->
+        <div class="col-md-4 col-lg-3">
+            <label class="form-label text-muted small mb-1">Client</label>
+            <div class="sg-combobox" id="cb-client">
+                <div class="sg-combobox-input-wrap">
+                    <input type="text" class="sg-combobox-input form-control form-control-sm"
+                           placeholder="Tous les clients" autocomplete="off" />
+                    <input type="hidden" class="sg-combobox-value" />
+                    <span class="sg-combobox-arrow">▾</span>
+                </div>
+                <ul class="sg-combobox-list list-unstyled" hidden></ul>
+            </div>
+        </div>
+
+        <!-- FILTRE 2 — PROJET (copie exacte ArchitectureGpon) -->
+        <div class="col-md-5 col-lg-4">
+            <label class="form-label text-muted small mb-1">Projet <span class="text-danger">*</span></label>
+            <div class="sg-combobox" id="cb-projet">
+                <div class="sg-combobox-input-wrap">
+                    <input type="text" class="sg-combobox-input form-control form-control-sm"
+                           placeholder="Sélectionner un projet..." autocomplete="off" />
+                    <input type="hidden" class="sg-combobox-value" />
+                    <span class="sg-combobox-arrow">▾</span>
+                </div>
+                <ul class="sg-combobox-list list-unstyled" hidden></ul>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@* ══════════════════════════════════════════════════════════════
+   DEUX COLONNES : Zones du projet | Équipements de zone
+   ══════════════════════════════════════════════════════════════ *@
+<div class="row g-3">
+
+    @* ── Colonne gauche : Zones du projet ─────────────────────── *@
+    <div class="col-lg-6">
+        <div class="sg-todo-panel" id="panel-projet">
+            <div class="sg-todo-panel-title">
+                <i class="bi bi-folder me-1"></i> Zones du projet
+                <span id="projet-prog-badge" class="ms-auto" style="font-weight:400;font-size:11px;"></span>
+            </div>
+
+            <div id="projet-prog-wrap" style="display:none;margin-bottom:12px;">
+                <div class="sg-prog-bar-wrap">
+                    <div id="projet-prog-bar" class="sg-prog-bar" style="width:0%"></div>
+                </div>
+                <div class="sg-prog-pct" id="projet-prog-pct">0%</div>
+            </div>
+
+            <div id="zones-list">
+                <div class="sg-todo-placeholder">
+                    <i class="bi bi-folder2-open"></i>
+                    Sélectionnez un projet pour voir ses zones
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* ── Colonne droite : Équipements de zone ─────────────────── *@
+    <div class="col-lg-6">
+        <div class="sg-todo-panel" id="panel-zone">
+            <div class="sg-todo-panel-title">
+                <i class="bi bi-geo-alt me-1"></i>
+                <span id="zone-title">Équipements de la zone</span>
+                <span id="zone-prog-badge" class="ms-auto" style="font-weight:400;font-size:11px;"></span>
+            </div>
+
+            <div id="zone-prog-wrap" style="display:none;margin-bottom:12px;">
+                <div class="sg-prog-bar-wrap">
+                    <div id="zone-prog-bar" class="sg-prog-bar" style="width:0%"></div>
+                </div>
+                <div class="sg-prog-pct" id="zone-prog-pct">0%</div>
+            </div>
+
+            <div id="entites-list">
+                <div class="sg-todo-placeholder">
+                    <i class="bi bi-cursor-fill"></i>
+                    Cliquez sur une zone pour voir ses équipements
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+</div>
+
+@* ── Anti-forgery token ───────────────────────────────────────── *@
+<form id="afgt-form" style="display:none">
+    @Html.AntiForgeryToken()
+</form>
+
+@section Scripts {
+<script>
+'use strict';
+
+const todoUrls = {
+    clientsUrl:     '@Url.Action("GetClients","Home")',
+    projetsUrl:     '@Url.Action("GetProjets","Home")?includeSuspended=true',
+    todoProjetUrl:  '@Url.Action("GetTodoProjet","Todo")',
+    todoZoneUrl:    '@Url.Action("GetTodoZone","Todo")',
+    updateProjetUrl:'@Url.Action("UpdateStatutProjet","Todo")',
+    updateZoneUrl:  '@Url.Action("UpdateStatutZone","Todo")'
+};
+
+const afgt = () => document.querySelector('#afgt-form input[name=__RequestVerificationToken]').value;
+
+// ── sg-combobox helpers (identiques ArchitectureGpon) ─────────
+function buildLi(item) {
+    const li = document.createElement('li');
+    li.dataset.id = item.id;
+    li.textContent = item.nom;
+    return li;
+}
+function fetchAndPopulate(url, cbId, prefixOption) {
+    return fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            const list = document.querySelector('#' + cbId + ' .sg-combobox-list');
+            list.innerHTML = '';
+            if (prefixOption) list.append(buildLi(prefixOption));
+            data.forEach(item => list.append(buildLi(item)));
+        });
+}
+function setComboValue(cbId, id, nom) {
+    document.querySelector('#' + cbId + ' .sg-combobox-value').value = id;
+    document.querySelector('#' + cbId + ' .sg-combobox-input').value = nom;
+}
+function resetCombo(cbId) {
+    document.querySelector('#' + cbId + ' .sg-combobox-value').value = '';
+    document.querySelector('#' + cbId + ' .sg-combobox-input').value = '';
+    const list = document.querySelector('#' + cbId + ' .sg-combobox-list');
+    if (list) list.setAttribute('hidden', '');
+}
+function hideList(cbId) {
+    const list = document.querySelector('#' + cbId + ' .sg-combobox-list');
+    if (list) list.setAttribute('hidden', '');
+}
+
+// ── Helpers affichage ─────────────────────────────────────────
+function progClass(p) {
+    if (p <= 33)  return 'sg-prog-low';
+    if (p <= 66)  return 'sg-prog-mid';
+    if (p < 100)  return 'sg-prog-high';
+    return 'sg-prog-done';
+}
+function statutLabel(s) { return ['Non fait','En cours','Terminé'][s] ?? '?'; }
+function statutClass(s) { return ['sg-chip-0','sg-chip-1','sg-chip-2'][s] ?? 'sg-chip-0'; }
+function nextStatut(s)  { return (s + 1) % 3; }
+function typeLabel(t)   { return {1:'OLT',2:'FDT',3:'FAT',4:'BPI',5:'CHB',6:'FBR',7:'BE'}[t] ?? '?'; }
+
+// ── State ─────────────────────────────────────────────────────
+let _activeProjetId = null;
+let _activeZoneId   = null;
+
+// ── Chargement todo projet ────────────────────────────────────
+async function loadTodoProjet(projetId) {
+    if (!projetId) return;
+    document.getElementById('todo-loading').style.display = 'inline';
+    const res = await fetch(todoUrls.todoProjetUrl + '?projetId=' + projetId);
+    document.getElementById('todo-loading').style.display = 'none';
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const wrap  = document.getElementById('projet-prog-wrap');
+    const bar   = document.getElementById('projet-prog-bar');
+    const pct   = document.getElementById('projet-prog-pct');
+    const badge = document.getElementById('projet-prog-badge');
+    wrap.style.display = 'block';
+    bar.style.width    = data.progression + '%';
+    bar.className      = 'sg-prog-bar ' + progClass(data.progression);
+    pct.textContent    = data.progression.toFixed(1) + '%';
+    badge.textContent  = data.progression.toFixed(1) + '%';
+
+    const container = document.getElementById('zones-list');
+    if (!data.zones || data.zones.length === 0) {
+        container.innerHTML = '<div class="sg-todo-placeholder"><i class="bi bi-inbox"></i>Aucune zone dans ce projet</div>';
+        return;
+    }
+    container.innerHTML = data.zones.map(z => `
+        <div class="sg-todo-zone-card" id="zone-card-${z.zoneId}" onclick="window._loadTodoZone(${z.zoneId}, '${z.zoneNom.replace(/'/g,"\\'")}')">
+            <div class="d-flex align-items-center gap-2">
+                <span class="sg-entity-nom">${z.zoneNom}</span>
+                ${data.canUpdate ? chipBtn('projet', z.todoId, z.statut) : chipSpan(z.statut)}
+            </div>
+            <div class="sg-prog-bar-wrap mt-1">
+                <div class="sg-prog-bar ${progClass(z.progression)}" style="width:${z.progression}%"></div>
+            </div>
+            <div class="sg-prog-pct">${z.progression.toFixed(1)}%</div>
+        </div>
+    `).join('');
+
+    document.getElementById('entites-list').innerHTML = '<div class="sg-todo-placeholder"><i class="bi bi-cursor-fill"></i>Cliquez sur une zone pour voir ses équipements</div>';
+    document.getElementById('zone-prog-wrap').style.display = 'none';
+    document.getElementById('zone-title').textContent = 'Équipements de la zone';
+}
+
+// ── Chargement todo zone ──────────────────────────────────────
+async function loadTodoZone(zoneId, zoneNom) {
+    document.querySelectorAll('.sg-todo-zone-card').forEach(c => c.classList.remove('active'));
+    const card = document.getElementById('zone-card-' + zoneId);
+    if (card) card.classList.add('active');
+
+    document.getElementById('todo-loading').style.display = 'inline';
+    const res = await fetch(todoUrls.todoZoneUrl + '?zoneId=' + zoneId);
+    document.getElementById('todo-loading').style.display = 'none';
+    if (!res.ok) return;
+    const data = await res.json();
+
+    document.getElementById('zone-title').textContent = zoneNom || data.zoneNom;
+
+    const wrap  = document.getElementById('zone-prog-wrap');
+    const bar   = document.getElementById('zone-prog-bar');
+    const pct   = document.getElementById('zone-prog-pct');
+    const badge = document.getElementById('zone-prog-badge');
+    wrap.style.display = 'block';
+    bar.style.width    = data.progression + '%';
+    bar.className      = 'sg-prog-bar ' + progClass(data.progression);
+    pct.textContent    = data.progression.toFixed(1) + '%';
+    badge.textContent  = data.progression.toFixed(1) + '%';
+
+    const container = document.getElementById('entites-list');
+    if (!data.entites || data.entites.length === 0) {
+        container.innerHTML = '<div class="sg-todo-placeholder"><i class="bi bi-inbox"></i>Aucun équipement dans cette zone</div>';
+        return;
+    }
+    container.innerHTML = data.entites.map(e => `
+        <div class="sg-todo-entity-row">
+            <span class="sg-entity-type-badge">${typeLabel(e.type)}</span>
+            <span class="sg-entity-nom">${e.nom}</span>
+            ${!e.isTracked
+                ? '<span class="sg-chip sg-chip-preinstall">Pré-installé</span>'
+                : (data.canUpdate ? chipBtn('zone', e.todoId, e.statut) : chipSpan(e.statut))
+            }
+        </div>
+    `).join('');
+}
+
+// ── Helpers chip ──────────────────────────────────────────────
+function chipBtn(scope, id, statut) {
+    const next = nextStatut(statut);
+    return `<button class="sg-chip ${statutClass(statut)}"
+            onclick="window._updateStatut('${scope}', ${id}, ${next}); event.stopPropagation();">
+            ${statutLabel(statut)}</button>`;
+}
+function chipSpan(statut) {
+    return `<span class="sg-chip ${statutClass(statut)} sg-chip-readonly">${statutLabel(statut)}</span>`;
+}
+
+// ── Mise à jour statut ────────────────────────────────────────
+async function updateStatut(scope, id, statut) {
+    const url = scope === 'projet' ? todoUrls.updateProjetUrl : todoUrls.updateZoneUrl;
+    const fd = new FormData();
+    fd.append('id', id); fd.append('statut', statut);
+    fd.append('__RequestVerificationToken', afgt());
+    const res = await fetch(url, { method: 'POST', body: fd });
+    if (!res.ok) { console.error('updateStatut', res.status); return; }
+    const data = await res.json();
+    if (data.success) {
+        if (_activeProjetId) await loadTodoProjet(_activeProjetId);
+        if (_activeZoneId)   await loadTodoZone(_activeZoneId);
+    }
+}
+
+// ── Exposer pour onclick inline ───────────────────────────────
+window._loadTodoZone = function(zoneId, nom) { _activeZoneId = zoneId; loadTodoZone(zoneId, nom); };
+window._updateStatut = updateStatut;
+
+// ── Init ──────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async function () {
+
+    // Peupler les combobox (identique ArchitectureGpon)
+    await fetchAndPopulate(todoUrls.clientsUrl, 'cb-client', { id: 0, nom: 'Tous les clients' });
+    await fetchAndPopulate(todoUrls.projetsUrl,  'cb-projet');
+
+    // ON CLIENT SELECT
+    document.querySelector('#cb-client .sg-combobox-list')
+        .addEventListener('click', async function (e) {
+            const li = e.target.closest('li');
+            if (!li) return;
+            const id = parseInt(li.dataset.id, 10);
+            setComboValue('cb-client', id, li.textContent);
+            resetCombo('cb-projet');
+            _activeProjetId = null; _activeZoneId = null;
+            const url = (id === 0) ? todoUrls.projetsUrl : todoUrls.projetsUrl + '&clientId=' + id;
+            await fetchAndPopulate(url, 'cb-projet');
+            hideList('cb-client');
+        });
+
+    // ON PROJET SELECT
+    document.querySelector('#cb-projet .sg-combobox-list')
+        .addEventListener('click', async function (e) {
+            const li = e.target.closest('li');
+            if (!li) return;
+            const id = parseInt(li.dataset.id, 10);
+            setComboValue('cb-projet', id, li.textContent);
+            _activeProjetId = id; _activeZoneId = null;
+            hideList('cb-projet');
+            await loadTodoProjet(id);
+        });
+
+    // FILTRE TEXTE TEMPS RÉEL (identique ArchitectureGpon)
+    ['cb-client', 'cb-projet'].forEach(function (cbId) {
+        const cb    = document.getElementById(cbId);
+        const input = cb.querySelector('.sg-combobox-input');
+        const list  = cb.querySelector('.sg-combobox-list');
+
+        input.addEventListener('input', function (e) {
+            const q = e.target.value.toLowerCase();
+            list.querySelectorAll('li').forEach(li => {
+                li.hidden = !li.textContent.toLowerCase().includes(q);
+            });
+            list.removeAttribute('hidden');
+        });
+
+        input.addEventListener('focus', function () {
+            list.removeAttribute('hidden');
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!cb.contains(e.target)) list.setAttribute('hidden', '');
+        });
+    });
+
+});
+</script>
+}

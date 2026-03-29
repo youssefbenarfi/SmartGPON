@@ -1,0 +1,91 @@
+@{ ViewData["Title"] = "Outils de Développement : Reset DB"; }
+
+<div class="page-header">
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Accueil</a></li>
+          <li class="breadcrumb-item active">Dev Tools</li>
+        </ol>
+      </nav>
+      <h1 class="h4 mb-0 fw-500"><i class="bi bi-database-exclamation text-danger me-2"></i>Zone Danger : Réinitialisation DB</h1>
+    </div>
+  </div>
+</div>
+
+<div class="page-body">
+  <div class="alert alert-danger d-flex align-items-center mb-4">
+    <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+    <div>
+      <strong>Attention :</strong> Toute action sur cette page est <strong>irréversible</strong>. Les opérations détruiront l'intégralité du schéma et des données actuels.
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- OPTION 1 : DB VIERGE -->
+    <div class="col-md-6">
+      <div class="sg-card h-100 border-top border-danger border-3">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div style="background:var(--color-status-offline); color:#fff; width:48px; height:48px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:24px;">
+            <i class="bi bi-eraser"></i>
+          </div>
+          <h5 class="fw-bold m-0">Vider l'application (Clean)</h5>
+        </div>
+        <p class="text-muted small mb-4">
+          Supprime l'intégralité de la base de données actuelle. Recrée les tables vides. Seuls les rôles obligatoires et le compte <strong>admin@smartgpon.local</strong> (mdp: Admin@123456) seront préservés. Idéal pour un départ en production ou des tests de "zéro".
+        </p>
+        
+        <form asp-action="ResetEmpty" method="post" id="form-reset-empty" onsubmit="return handleReset(this, 'VIDER COMPLETEMENT')">
+          @Html.AntiForgeryToken()
+          <button type="submit" class="btn btn-danger w-100 fw-bold">
+            <i class="bi bi-trash-fill me-2"></i>Lancer le Hard-Reset (Vierge)
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- OPTION 2 : DB AVEC MOCK DATA -->
+    <div class="col-md-6">
+      <div class="sg-card h-100 border-top border-warning border-3">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div style="background:var(--bs-warning); color:#fff; width:48px; height:48px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:24px;">
+            <i class="bi bi-boxes"></i>
+          </div>
+          <h5 class="fw-bold m-0">Générer Données de Tests (Mock)</h5>
+        </div>
+        <p class="text-muted small mb-4">
+          Supprime la base actuelle pour la remplacer par un jeu de données de tests <strong>complet</strong> et réaliste. Inclut des faux OLTs, FDTs, BATs, Clients, Projets, Fibres, Logs de sécurité, Todos et affectations croisées.
+        </p>
+        
+        <form asp-action="ResetWithMockData" method="post" id="form-reset-mock" onsubmit="return handleReset(this, 'REMPLIR AVEC FAUSSES DONNÉES')">
+          @Html.AntiForgeryToken()
+          <button type="submit" class="btn btn-warning w-100 fw-bold text-dark">
+            <i class="bi bi-hammer me-2"></i>Lancer le Remplissage (Test)
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Overlay Chargement -->
+<div id="loading-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; flex-direction:column; align-items:center; justify-content:center; color:#fff;">
+    <div class="spinner-border text-danger mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
+    <h4 class="fw-bold">Réinitialisation en cours...</h4>
+    <p class="text-white-50">Veuillez patienter, l'application reconstruit la base de données SQL Server locale.</p>
+</div>
+
+@section Scripts {
+<script>
+    function handleReset(f, actionName) {
+        if (confirm("Êtes-vous absolument sûr de vouloir " + actionName + " la base de données ?\nToutes les données actuelles seront perdues !")) {
+            document.getElementById('loading-overlay').style.display = 'flex';
+            // Disable buttons to prevent double submission
+            document.querySelectorAll('button[type="submit"]').forEach(b => b.disabled = true);
+            return true;
+        }
+        return false;
+    }
+</script>
+}

@@ -1,0 +1,277 @@
+@model List<SmartGPON.Web.ViewModels.ClientDisplayVM>
+@{ ViewData["Title"] = "Clients"; }
+
+<div class="page-header">
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Accueil</a></li>
+          <li class="breadcrumb-item active">Clients</li>
+        </ol>
+      </nav>
+      <h1 class="h4 mb-0 fw-500"><i class="bi bi-people me-2"></i>Clients</h1>
+    </div>
+    @if (!User.IsInRole("Visiteur"))
+    {
+      <button type="button" onclick="openCreateModal()" class="btn sg-btn sg-btn-primary">
+        <i class="bi bi-plus-lg me-1"></i>Nouveau client
+      </button>
+    }
+  </div>
+</div>
+
+
+<div class="page-body">
+  <div class="sg-card">
+    <div class="d-flex gap-2 mb-3">
+      <input type="search" id="srch" class="form-control form-control-sm" placeholder="Rechercher un client…">
+    </div>
+    <table class="sg-table" id="tbl">
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Code</th>
+          <th>Représentateur</th>
+          <th>Contact</th>
+          <th>Statut</th>
+          <th>Projets</th>
+          <th style="width:120px">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var item in Model)
+        {
+          <tr data-search="@item.Nom @item.Code @item.Representateur @item.Email @item.Tel">
+            <td class="fw-500">@item.Nom</td>
+            <td><code>@item.Code</code></td>
+            <td>@item.Representateur</td>
+            <td>
+              <small class="text-muted">
+                @if(!string.IsNullOrEmpty(item.Tel)){ <span class="d-block mb-1"><i class="bi bi-telephone"></i> @item.Tel</span> }
+                @if(!string.IsNullOrEmpty(item.Email)){ <span class="d-block"><i class="bi bi-envelope"></i> @item.Email</span> }
+              </small>
+            </td>
+            <td>
+              @if (item.IsActive)
+              { <span class="badge-status status-online">Actif</span> }
+              else
+              { <span class="badge-status status-offline">Inactif</span> }
+            </td>
+            <td>@item.ProjetCount projet(s)</td>
+            <td>
+              <div class="d-flex gap-1">
+                <a asp-controller="Projets" asp-action="Index" asp-route-clientId="@item.Id"
+                   class="btn sg-btn sg-btn-outline btn-sm" title="Projets">
+                  <i class="bi bi-folder"></i>
+                </a>
+                @if (!User.IsInRole("Visiteur"))
+                {
+                  <button type="button" class="btn sg-btn sg-btn-outline btn-sm"
+                          data-id="@item.Id" data-nom="@item.Nom" data-code="@item.Code" data-isactive="@item.IsActive"
+                          data-rep="@item.Representateur" data-tel="@item.Tel" data-email="@item.Email"
+                          onclick="openEditModal(this)">
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn sg-btn sg-btn-danger btn-sm">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+@section Scripts {
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+<script>
+const srch = document.getElementById('srch');
+srch.addEventListener('input', () => {
+  const s = srch.value.toLowerCase();
+  document.querySelectorAll('#tbl tbody tr').forEach(r => {
+    r.style.display = !s || r.dataset.search?.toLowerCase().includes(s) ? '' : 'none';
+  });
+});
+
+var sgUrls = {
+  create: '@Url.Action("Create")',
+  edit:   '@Url.Action("Edit", new { id = "__ID__" })'
+};
+
+function closeModal() {
+  document.getElementById('sg-modal-overlay').style.display = 'none';
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = '';
+  form.removeAttribute('action');
+}
+
+function openCreateModal() {
+  var template = document.getElementById('template-create');
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = template.innerHTML;
+  form.setAttribute('action', sgUrls.create);
+  document.getElementById('modal-title').innerHTML = '<i class="bi bi-person-plus me-2"></i>Nouveau client';
+  document.getElementById('sg-modal-overlay').style.display = 'flex';
+}
+
+function openEditModal(btn) {
+  var template = document.getElementById('template-edit');
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = template.innerHTML;
+  form.setAttribute('action', sgUrls.edit.replace('__ID__', btn.dataset.id));
+  
+  form.querySelector('[name="Id"]').value = btn.dataset.id;
+  form.querySelector('[name="Nom"]').value = btn.dataset.nom;
+  form.querySelector('[name="Code"]').value = btn.dataset.code;
+  form.querySelector('[name="IsActive"][type="checkbox"]').checked = (btn.dataset.isactive === 'True');
+  
+  form.querySelector('[name="Representateur"]').value = btn.dataset.rep || '';
+  form.querySelector('[name="Tel"]').value = btn.dataset.tel || '';
+  form.querySelector('[name="Email"]').value = btn.dataset.email || '';
+
+  document.getElementById('modal-title').innerHTML = '<i class="bi bi-pencil me-2"></i>Modifier client';
+  document.getElementById('sg-modal-overlay').style.display = 'flex';
+}
+
+function clearValidation(form) {
+  form.querySelectorAll('.field-validation-valid').forEach(el => el.textContent = '');
+}
+
+document.addEventListener('submit', async function(e) {
+  if (e.target.id !== 'sg-active-form') return;
+  e.preventDefault();
+  const form = e.target;
+  clearValidation(form);
+
+  try {
+    const res = await fetch(form.action, {
+      method: 'POST',
+      body: new URLSearchParams(new FormData(form)),
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/x-www-form-urlencoded'
+      }
+    });
+    
+    const contentType = res.headers.get("content-type");
+    if (contentType && contentType.indexOf("application/json") !== -1) {
+      const data = await res.json();
+      if (data.success) {
+        closeModal();
+        window.location.reload();
+      } else if (data.errors) {
+        for (const key in data.errors) {
+          const span = form.querySelector(`[data-valmsg-for="${key}"]`);
+          if (span) span.textContent = data.errors[key];
+        }
+      }
+    } else {
+      window.location.reload();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+});
+</script>
+}
+
+<div id="template-create" style="display:none;"> 
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Nom <span class="text-danger">*</span></label>
+      <input type="text" name="Nom" class="form-control" placeholder="Ex: Telecom Algérie" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Nom"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Code <span class="text-danger">*</span></label>
+      <input type="text" name="Code" class="form-control" placeholder="Ex: TA-001" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Code"></span>
+    </div>
+    <div class="col-12">
+      <label class="form-label text-muted small mb-1">Représentateur <span class="text-danger">*</span></label>
+      <input type="text" name="Representateur" class="form-control" placeholder="Nom du contact" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Representateur"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Téléphone</label>
+      <input type="text" name="Tel" class="form-control" placeholder="Ex: 0555 00 00 00" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Tel"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Email</label>
+      <input type="email" name="Email" class="form-control" placeholder="contact@domaine.com" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Email"></span>
+    </div>
+    <div class="col-12 border-top pt-2 mt-4">
+      <div class="form-check form-switch">
+        <input type="checkbox" name="IsActive" id="CbActiveCreate" class="form-check-input" value="true" checked />
+        <input type="hidden" name="IsActive" value="false" />
+        <label for="CbActiveCreate" class="form-check-label text-muted small">Client actif</label>
+      </div>
+    </div>
+  </div>
+  @Html.AntiForgeryToken()
+</div>
+
+<div id="template-edit" style="display:none;"> 
+  <input type="hidden" name="Id" />
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Nom <span class="text-danger">*</span></label>
+      <input type="text" name="Nom" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Nom"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Code <span class="text-danger">*</span></label>
+      <input type="text" name="Code" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Code"></span>
+    </div>
+    <div class="col-12">
+      <label class="form-label text-muted small mb-1">Représentateur <span class="text-danger">*</span></label>
+      <input type="text" name="Representateur" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Representateur"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Téléphone</label>
+      <input type="text" name="Tel" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Tel"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Email</label>
+      <input type="email" name="Email" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Email"></span>
+    </div>
+    <div class="col-12 border-top pt-2 mt-4">
+      <div class="form-check form-switch">
+        <input type="checkbox" name="IsActive" id="CbActiveEdit" class="form-check-input" value="true" />
+        <input type="hidden" name="IsActive" value="false" />
+        <label for="CbActiveEdit" class="form-check-label text-muted small">Client actif</label>
+      </div>
+    </div>
+  </div>
+  @Html.AntiForgeryToken()
+</div>
+
+<div class="gpon-overlay" id="sg-modal-overlay" style="display:none" onclick="closeModal()">
+  <div class="gpon-modal" onclick="event.stopPropagation()" style="max-width:700px; border-radius:12px;">
+    <div class="gpon-modal-header d-flex justify-content-between align-items-center mb-0 pb-3 border-bottom">
+       <h5 class="h5 mb-0" id="modal-title">...</h5>
+       <a href="javascript:void(0)" class="btn-close-modal text-muted text-decoration-none fs-4" onclick="closeModal()">✕</a>
+    </div>
+    <div class="gpon-modal-body p-4 pt-3">
+       <form id="sg-active-form" method="post">
+       </form>
+       <div class="d-flex justify-content-between mt-4">
+          <button type="button" class="btn btn-link text-muted text-decoration-none px-0" onclick="closeModal()">Annuler</button>
+          <button type="submit" form="sg-active-form" class="btn sg-btn sg-btn-primary"><i class="bi bi-check2 me-1"></i>Enregistrer</button>
+       </div>
+    </div>
+  </div>
+</div>

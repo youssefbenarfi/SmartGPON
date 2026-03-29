@@ -1,0 +1,72 @@
+@model SmartGPON.Web.ViewModels.FatCreateVM
+@{ ViewData["Title"] = "Nouveau FAT"; }
+
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+
+<div class="gpon-overlay">
+  <div class="gpon-modal">
+    <div class="gpon-modal-header">
+      <h5><i class="bi bi-share me-2"></i>Nouveau FAT</h5>
+      <a href="@Url.Action("Index", new { fdtId = Model.FdtId })" class="btn-close-modal">✕</a>
+    </div>
+    <div class="gpon-modal-body">
+      <form asp-action="Create" method="post">
+        @Html.AntiForgeryToken()
+        <div class="row g-3">
+          <div class="col-12">
+            <label asp-for="Nom" class="form-label text-muted small mb-1">Nom <span class="text-danger">*</span></label>
+            <input asp-for="Nom" class="form-control" placeholder="Ex: FAT-01">
+            <span asp-validation-for="Nom" class="text-danger small"></span>
+          </div>
+          <div class="col-12">
+            <label asp-for="FdtId" class="form-label text-muted small mb-1">FDT Parent <span class="text-danger">*</span></label>
+            <select asp-for="FdtId" class="form-select">
+              <option value="0">— Sélectionner un FDT —</option>
+              @if (ViewBag.Fdts != null)
+              {
+                foreach (var f in (IEnumerable<SmartGPON.Core.Entities.Fdt>)ViewBag.Fdts)
+                {
+                  <option value="@f.Id" selected="@(Model.FdtId == f.Id)">@f.Nom (@(f.Olt?.Nom ?? ""))</option>
+                }
+              }
+            </select>
+            <span asp-validation-for="FdtId" class="text-danger small"></span>
+          </div>
+          <div class="col-12">
+            <label asp-for="Capacite" class="form-label text-muted small mb-1">Capacité</label>
+            <input asp-for="Capacite" class="form-control" type="number" min="1" placeholder="8">
+            <span asp-validation-for="Capacite" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="Latitude" class="form-label text-muted small mb-1">Latitude</label>
+            <input asp-for="Latitude" class="form-control" placeholder="36.7372">
+            <span asp-validation-for="Latitude" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="Longitude" class="form-label text-muted small mb-1">Longitude</label>
+            <input asp-for="Longitude" class="form-control" placeholder="3.0868">
+            <span asp-validation-for="Longitude" class="text-danger small"></span>
+          </div>
+        </div>
+        <div class="mt-3 px-1">
+          <div class="form-check">
+            <input asp-for="IsTracked" class="form-check-input" type="checkbox" />
+            <label class="form-check-label text-muted small" asp-for="IsTracked">Inclure dans le suivi de progression</label>
+          </div>
+        </div>
+        <div class="gpon-modal-footer">
+          <a href="@Url.Action("Index", new { fdtId = Model.FdtId })" class="btn-cancel">Annuler</a>
+          <button type="submit" class="btn sg-btn sg-btn-primary">
+            <i class="bi bi-check2 me-1"></i>Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+  @if (!ViewData.ModelState.IsValid) {
+    <script>document.querySelector('.gpon-modal')?.scrollIntoView({behavior:'smooth'});</script>
+  }
+}

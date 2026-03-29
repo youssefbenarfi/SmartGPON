@@ -1,0 +1,63 @@
+@model SmartGPON.Web.ViewModels.ClientCreateVM
+@{ ViewData["Title"] = "Nouveau client"; }
+
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+
+<div class="gpon-overlay">
+  <div class="gpon-modal">
+    <div class="gpon-modal-header">
+      <h5><i class="bi bi-person-plus me-2"></i>Nouveau client</h5>
+      <a href="@Url.Action("Index")" class="btn-close-modal">✕</a>
+    </div>
+    <div class="gpon-modal-body">
+      <form asp-action="Create" method="post">
+        @Html.AntiForgeryToken()
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label asp-for="Nom" class="form-label text-muted small mb-1">Nom <span class="text-danger">*</span></label>
+            <input asp-for="Nom" class="form-control" placeholder="Ex: Telecom Algérie">
+            <span asp-validation-for="Nom" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="Code" class="form-label text-muted small mb-1">Code <span class="text-danger">*</span></label>
+            <input asp-for="Code" class="form-control" placeholder="Ex: TA-001">
+            <span asp-validation-for="Code" class="text-danger small"></span>
+          </div>
+          <div class="col-12">
+            <label asp-for="Representateur" class="form-label text-muted small mb-1">Représentateur <span class="text-danger">*</span></label>
+            <input asp-for="Representateur" class="form-control" placeholder="Nom du contact">
+            <span asp-validation-for="Representateur" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="Tel" class="form-label text-muted small mb-1">Téléphone</label>
+            <input asp-for="Tel" class="form-control" placeholder="Ex: 0555 00 00 00">
+            <span asp-validation-for="Tel" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="Email" class="form-label text-muted small mb-1">Email</label>
+            <input asp-for="Email" class="form-control" placeholder="contact@domaine.com">
+            <span asp-validation-for="Email" class="text-danger small"></span>
+          </div>
+          <div class="col-12 border-top pt-2 mt-4">
+            <div class="form-check form-switch mt-1">
+              <input asp-for="IsActive" class="form-check-input" type="checkbox" checked>
+              <label asp-for="IsActive" class="form-check-label text-muted small">Client actif</label>
+            </div>
+          </div>
+        </div>
+        <div class="gpon-modal-footer">
+          <a href="@Url.Action("Index")" class="btn-cancel">Annuler</a>
+          <button type="submit" class="btn sg-btn sg-btn-primary">
+            <i class="bi bi-check2 me-1"></i>Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+  @if (!ViewData.ModelState.IsValid) {
+    <script>document.querySelector('.gpon-modal')?.scrollIntoView({behavior:'smooth'});</script>
+  }
+}

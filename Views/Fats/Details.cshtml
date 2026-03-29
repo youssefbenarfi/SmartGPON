@@ -1,0 +1,110 @@
+@using SmartGPON.Core.Entities
+@model Fat
+@{ ViewData["Title"] = "FAT — " + Model.Nom; }
+
+<div class="page-header">
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Accueil</a></li>
+          <li class="breadcrumb-item"><a asp-controller="Fats" asp-action="Index">FATs</a></li>
+          <li class="breadcrumb-item active">@Model.Nom</li>
+        </ol>
+      </nav>
+      <h1 class="h4 mb-0 fw-500"><i class="bi bi-share me-2"></i>@Model.Nom</h1>
+    </div>
+    @if (!User.IsInRole("Visiteur"))
+    {
+      <div class="d-flex gap-2">
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn sg-btn sg-btn-outline">
+          <i class="bi bi-pencil me-1"></i>Modifier
+        </a>
+      </div>
+    }
+  </div>
+</div>
+
+<div class="page-body">
+  <div class="row justify-content-center g-4">
+    
+    <!-- Carte 1 : Hiérarchie -->
+    <div class="col-lg-6">
+      <div class="sg-card h-100 shadow-sm border-0">
+        <h2 class="h6 mb-4 fw-600 text-primary border-bottom pb-2">
+          <i class="bi bi-diagram-3 me-2"></i>Informations Hiérarchiques
+        </h2>
+        <dl class="row mb-0">
+          <dt class="col-sm-4 text-muted fw-normal mb-3">FDT (Parent)</dt>
+          <dd class="col-sm-8 fw-500 mb-3">@(Model.Fdt?.Nom ?? "—")</dd>
+          
+          <dt class="col-sm-4 text-muted fw-normal mb-3">OLT</dt>
+          <dd class="col-sm-8 fw-500 mb-3">@(Model.Fdt?.Olt?.Nom ?? "—")</dd>
+          
+          <dt class="col-sm-4 text-muted fw-normal mb-3">Zone</dt>
+          <dd class="col-sm-8 fw-500 mb-3">@(Model.Fdt?.Olt?.Zone?.Nom ?? "—")</dd>
+          
+          <dt class="col-sm-4 text-muted fw-normal mb-3">Projet</dt>
+          <dd class="col-sm-8 fw-500 mb-3 text-primary">@(Model.Fdt?.Olt?.Zone?.Projet?.Nom ?? "—")</dd>
+          
+          <dt class="col-sm-4 text-muted fw-normal mb-0">Client</dt>
+          <dd class="col-sm-8 fw-500 mb-0">@(Model.Fdt?.Olt?.Zone?.Projet?.Client?.Nom ?? "—")</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- Carte 2 : Technique -->
+    <div class="col-lg-6">
+      <div class="sg-card h-100 shadow-sm border-0">
+        <h2 class="h6 mb-4 fw-600 text-primary border-bottom pb-2">
+          <i class="bi bi-hdd-network me-2"></i>Caractéristiques Techniques
+        </h2>
+        <dl class="row mb-0">
+          <dt class="col-sm-5 text-muted fw-normal mb-3">Capacité (Fibres)</dt>
+          <dd class="col-sm-7 mb-3">
+            <span class="badge bg-light text-dark border px-2 py-1 fs-6">@Model.Capacite</span>
+          </dd>
+          
+          <dt class="col-sm-5 text-muted fw-normal mb-3">Suivi progression</dt>
+          <dd class="col-sm-7 mb-3">
+            @if (Model.IsTracked)
+            {
+              <span class="badge-status status-online shadow-sm"><i class="bi bi-check-circle-fill me-1"></i>Inclus</span>
+            }
+            else
+            {
+              <span class="badge-status status-offline shadow-sm"><i class="bi bi-x-circle-fill me-1"></i>Exclu (Pré-installé)</span>
+            }
+          </dd>
+
+          <dt class="col-sm-5 text-muted fw-normal mb-3">Statut Todo</dt>
+          <dd class="col-sm-7 mb-3">
+            @if (ViewBag.TodoStatut == null)
+            {
+                <span class="badge bg-secondary text-white shadow-sm" style="font-weight: 500;">Non tracké</span>
+            }
+            else if ((SmartGPON.Core.Enums.TacheStatut)ViewBag.TodoStatut == SmartGPON.Core.Enums.TacheStatut.Termine)
+            {
+                <span class="badge shadow-sm text-white" style="background-color: var(--color-status-info, #3b82f6); font-weight: 500;"><i class="bi bi-check2-all me-1"></i>Terminé</span>
+            }
+            else if ((SmartGPON.Core.Enums.TacheStatut)ViewBag.TodoStatut == SmartGPON.Core.Enums.TacheStatut.EnCours)
+            {
+                <span class="badge bg-warning text-dark shadow-sm" style="font-weight: 500;"><i class="bi bi-hourglass-split me-1"></i>En cours</span>
+            }
+            else
+            {
+                <span class="badge border text-muted shadow-sm" style="background-color: #f1f3f5; font-weight: 500;"><i class="bi bi-circle me-1"></i>À faire</span>
+            }
+          </dd>
+
+          <dt class="col-sm-5 text-muted fw-normal mb-3">Latitude</dt>
+          <dd class="col-sm-7 fw-500 mb-3">@(Model.Latitude?.ToString("F5") ?? "—")</dd>
+          
+          <dt class="col-sm-5 text-muted fw-normal mb-0">Longitude</dt>
+          <dd class="col-sm-7 fw-500 mb-0">@(Model.Longitude?.ToString("F5") ?? "—")</dd>
+        </dl>
+      </div>
+    </div>
+
+  </div>
+</div>

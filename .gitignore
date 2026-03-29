@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build outputs
+dist/
+build/
+*.log
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Sensitive files (auto-detected)
+build.log
+build_errors.txt
+build_final.txt
+build_log.txt
+build_log2.txt
+build_log3.txt
+build_output.txt
+build_output_utf8.txt
+build_utf8.txt
+err.log
+errors.log
+run_iso_err.log
+run_iso_out.log
+warn.log
+

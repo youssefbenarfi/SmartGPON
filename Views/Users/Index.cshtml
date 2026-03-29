@@ -1,0 +1,332 @@
+@model SmartGPON.Web.ViewModels.UsersIndexViewModel
+@{ ViewData["Title"] = "Gestion des utilisateurs"; }
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+
+<div class="page-header">
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Accueil</a></li>
+          <li class="breadcrumb-item active">Utilisateurs</li>
+        </ol>
+      </nav>
+      <h1 class="h4 mb-0 fw-500"><i class="bi bi-person-gear me-2"></i>Gestion des utilisateurs</h1>
+    </div>
+    <div class="d-flex gap-2">
+      <button id="btn-create-user" onclick="openCreateUserModal()" class="btn sg-btn sg-btn-primary">
+        <i class="bi bi-person-plus me-1"></i>Nouvel utilisateur
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="page-body">
+  <div class="sg-card">
+    <div class="d-flex gap-2 mb-3">
+      <input type="search" id="srch-users" class="form-control form-control-sm" placeholder="Rechercher un utilisateur...">
+    </div>
+    <table class="sg-table" id="tbl-users">
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Email</th>
+          <th>Poste</th>
+          <th>Spécialité</th>
+          <th>Rôle Identity</th>
+          <th>Statut</th>
+          <th style="width:120px">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var item in Model.Users)
+        {
+          <tr data-search="@item.FullName @item.Email @item.PosteBadge @item.Role @item.Specialite"
+              data-id="@item.Id" data-firstname="@item.FirstName" data-lastname="@item.LastName"
+              data-email="@item.Email" data-specialite="@item.Specialite"
+              data-clientid="@item.ClientId" data-isactive="@(item.IsActive ? "true" : "false")"
+              data-postetype="@((int)item.PosteType)">
+            <td class="fw-500">@item.FullName</td>
+            <td class="text-muted small">@item.Email</td>
+            <td>
+              <span class="badge-status @item.PosteBadgeCss">@item.PosteBadge</span>
+            </td>
+            <td class="text-muted small">@(item.Specialite ?? "—")</td>
+            <td class="text-muted small">@item.Role</td>
+            <td>
+              @if (item.IsActive)
+              { <span class="badge-status status-online">Actif</span> }
+              else
+              { <span class="badge-status status-offline">Inactif</span> }
+            </td>
+            <td>
+              <div class="d-flex gap-1">
+                <button type="button" class="btn sg-btn sg-btn-outline btn-sm" title="Détails"
+                        onclick="openDetailsPopup('@item.Id')">
+                  <i class="bi bi-eye"></i>
+                </button>
+                <button type="button" class="btn sg-btn sg-btn-outline btn-sm" title="Modifier"
+                        onclick="openEditUserModal(this.closest('tr'))">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline">
+                  @Html.AntiForgeryToken()
+                  <button type="submit" class="btn sg-btn sg-btn-danger btn-sm" title="Supprimer">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- POPUP DÉTAILS -->
+<div id="details-popup" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9998;align-items:center;justify-content:center;">
+  <div style="background:#fff;border-radius:8px;width:100%;max-width:520px;box-shadow:0 10px 30px rgba(0,0,0,0.2);max-height:90vh;overflow-y:auto;">
+    <div style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
+      <h5 class="m-0 fw-600" style="color:var(--color-navy)"><i class="bi bi-person me-2"></i>Détails utilisateur</h5>
+      <button type="button" class="btn-close" onclick="closeDetailsPopup()" aria-label="Close"></button>
+    </div>
+    <div id="details-content" style="padding:20px;">
+      <div class="text-center text-muted">Chargement...</div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL WRAPPER (pattern OLT) -->
+<div id="sg-modal-overlay" class="gpon-overlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+  <div class="gpon-modal" style="background:#fff;border-radius:8px;width:100%;max-width:560px;box-shadow:0 10px 30px rgba(0,0,0,0.2);display:flex;flex-direction:column;max-height:90vh;">
+    <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
+      <h5 id="modal-title" class="m-0 fw-600" style="color:var(--color-navy)"></h5>
+      <button type="button" class="btn-close" onclick="closeModal()" aria-label="Close"></button>
+    </div>
+    <div class="modal-body" style="padding:20px;overflow-y:auto;">
+      <form id="sg-active-form" method="post"></form>
+    </div>
+    <div class="modal-footer" style="padding:16px 20px;border-top:1px solid #eee;display:flex;justify-content:flex-end;gap:10px;">
+      <button type="button" class="btn sg-btn sg-btn-outline" onclick="closeModal()">Annuler</button>
+      <button type="submit" form="sg-active-form" class="btn sg-btn sg-btn-primary">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- TEMPLATE: Créer utilisateur -->
+<template id="template-create-user">
+  @Html.AntiForgeryToken()
+  <div class="row g-3">
+    <div class="col-6">
+      <label class="form-label fw-500">Prénom <span class="text-danger">*</span></label>
+      <input type="text" name="FirstName" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="FirstName"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Nom <span class="text-danger">*</span></label>
+      <input type="text" name="LastName" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="LastName"></span>
+    </div>
+    <div class="col-12">
+      <label class="form-label fw-500">Email <span class="text-danger">*</span></label>
+      <input type="email" name="Email" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Email"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Mot de passe <span class="text-danger">*</span></label>
+      <input type="password" name="Password" class="form-control" required minlength="8" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Password"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Confirmer <span class="text-danger">*</span></label>
+      <input type="password" name="ConfirmPassword" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="ConfirmPassword"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Poste <span class="text-danger">*</span></label>
+      <select name="PosteType" class="form-select" required>
+        <option value="">— Sélectionner —</option>
+        <option value="0">Administrateur</option>
+        <option value="1">Chef Projet</option>
+        <option value="2">Tech Terrain</option>
+        <option value="3">Tech Dessin</option>
+        <option value="4">Lecteur</option>
+      </select>
+      <span class="text-danger small field-validation-valid" data-valmsg-for="PosteType"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Spécialité</label>
+      <input type="text" name="Specialite" class="form-control" />
+    </div>
+    <div class="col-12">
+      <div class="form-check form-switch mt-1">
+        <input type="checkbox" name="IsActive" value="true" class="form-check-input" id="createIsActive" checked />
+        <label class="form-check-label" for="createIsActive">Compte actif</label>
+        <input type="hidden" name="IsActive" value="false" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- TEMPLATE: Modifier utilisateur -->
+<template id="template-edit-user">
+  @Html.AntiForgeryToken()
+  <input type="hidden" name="Id" />
+  <div class="row g-3">
+    <div class="col-6">
+      <label class="form-label fw-500">Prénom <span class="text-danger">*</span></label>
+      <input type="text" name="FirstName" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="FirstName"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Nom <span class="text-danger">*</span></label>
+      <input type="text" name="LastName" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="LastName"></span>
+    </div>
+    <div class="col-12">
+      <label class="form-label fw-500">Email <span class="text-danger">*</span></label>
+      <input type="email" name="Email" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Email"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Poste <span class="text-danger">*</span></label>
+      <select name="PosteType" class="form-select" required>
+        <option value="0">Administrateur</option>
+        <option value="1">Chef Projet</option>
+        <option value="2">Tech Terrain</option>
+        <option value="3">Tech Dessin</option>
+        <option value="4">Lecteur</option>
+      </select>
+      <span class="text-danger small field-validation-valid" data-valmsg-for="PosteType"></span>
+    </div>
+    <div class="col-6">
+      <label class="form-label fw-500">Spécialité</label>
+      <input type="text" name="Specialite" class="form-control" />
+    </div>
+    <div class="col-12">
+      <div class="form-check form-switch mt-1">
+        <input type="checkbox" name="IsActive" value="true" class="form-check-input" id="editIsActive" />
+        <label class="form-check-label" for="editIsActive">Compte actif</label>
+        <input type="hidden" name="IsActive" value="false" />
+      </div>
+    </div>
+    <div class="col-12">
+      <div class="border-top pt-3 mt-1">
+        <label class="form-label fw-500">Nouveau mot de passe <span class="text-muted small">(laisser vide = inchangé)</span></label>
+        <input type="password" name="NewPassword" class="form-control" minlength="8" />
+      </div>
+    </div>
+  </div>
+</template>
+
+@section Scripts {
+<script>
+function closeModal() {
+  document.getElementById('sg-modal-overlay').style.display = 'none';
+  document.getElementById('sg-active-form').innerHTML = '';
+}
+
+function openCreateUserModal() {
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = document.getElementById('template-create-user').innerHTML;
+  form.setAttribute('action', '@Url.Action("Create")');
+  document.getElementById('modal-title').innerHTML = '<i class="bi bi-person-plus me-2"></i>Nouvel utilisateur';
+  document.getElementById('sg-modal-overlay').style.display = 'flex';
+}
+
+function openEditUserModal(tr) {
+  var form = document.getElementById('sg-active-form');
+  form.innerHTML = document.getElementById('template-edit-user').innerHTML;
+  form.setAttribute('action', '@Url.Action("Edit")');
+  form.querySelector('[name="Id"]').value = tr.dataset.id;
+  form.querySelector('[name="FirstName"]').value = tr.dataset.firstname;
+  form.querySelector('[name="LastName"]').value = tr.dataset.lastname;
+  form.querySelector('[name="Email"]').value = tr.dataset.email;
+  form.querySelector('[name="PosteType"]').value = tr.dataset.postetype;
+  form.querySelector('[name="Specialite"]').value = tr.dataset.specialite || '';
+  var cb = form.querySelector('[name="IsActive"][type="checkbox"]');
+  if (cb) cb.checked = tr.dataset.isactive === 'true';
+  document.getElementById('modal-title').innerHTML = '<i class="bi bi-pencil me-2"></i>Modifier utilisateur';
+  document.getElementById('sg-modal-overlay').style.display = 'flex';
+}
+
+function closeDetailsPopup() {
+  document.getElementById('details-popup').style.display = 'none';
+}
+
+async function openDetailsPopup(userId) {
+  document.getElementById('details-popup').style.display = 'flex';
+  document.getElementById('details-content').innerHTML = '<div class="text-center text-muted">Chargement...</div>';
+  try {
+    var res = await fetch('@Url.Action("UserDetails")' + '?id=' + encodeURIComponent(userId));
+    if (!res.ok) throw new Error();
+    var d = await res.json();
+    var posteBadges = { 0:'Admin', 1:'Chef', 2:'T.Terrain', 3:'T.Dessin', 4:'Lec' };
+    var posteCss = { 0:'status-online', 1:'status-warning', 2:'status-info', 3:'status-info', 4:'status-offline' };
+    var assignHtml = '';
+    if (d.assignments && d.assignments.length > 0) {
+      assignHtml = '<div class="mt-3 border-top pt-3"><h6 class="fw-600 mb-2"><i class="bi bi-link-45deg me-1"></i>Affectations</h6><ul class="list-unstyled mb-0">';
+      d.assignments.forEach(function(a) {
+        assignHtml += '<li class="mb-1"><span class="badge bg-secondary me-1">' + a.assignmentType + '</span>' + a.projetNom;
+        if (a.zoneNom) assignHtml += ' <span class="text-muted small">(' + a.zoneNom + ')</span>';
+        assignHtml += '</li>';
+      });
+      assignHtml += '</ul></div>';
+    } else {
+      assignHtml = '<div class="mt-3 border-top pt-3 text-muted small">Aucune affectation.</div>';
+    }
+    document.getElementById('details-content').innerHTML =
+      '<div class="d-flex align-items-center gap-3 mb-3">' +
+        '<div style="width:56px;height:56px;background:var(--color-telecom-blue);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:bold;">' + d.fullName.substring(0,2).toUpperCase() + '</div>' +
+        '<div><div class="fw-600 fs-5">' + d.fullName + '</div><div class="text-muted small">' + d.email + '</div>' +
+        '<div class="mt-1"><span class="badge-status ' + (posteCss[d.posteType]||'') + '">' + (posteBadges[d.posteType]||'?') + '</span>' +
+        (d.isActive ? ' <span class="badge-status status-online ms-1">Actif</span>' : ' <span class="badge-status status-offline ms-1">Inactif</span>') +
+        '</div></div></div>' +
+      '<dl class="row mb-0">' +
+        '<dt class="col-4 text-muted small">Rôle Identity</dt><dd class="col-8 small">' + d.role + '</dd>' +
+        (d.specialite ? '<dt class="col-4 text-muted small">Spécialité</dt><dd class="col-8 small">' + d.specialite + '</dd>' : '') +
+        '<dt class="col-4 text-muted small">ID</dt><dd class="col-8 small text-muted"><code style="font-size:10px">' + d.id + '</code></dd>' +
+      '</dl>' + assignHtml;
+  } catch (err) {
+    document.getElementById('details-content').innerHTML = '<div class="text-danger">Erreur de chargement.</div>';
+  }
+}
+
+function clearValidation(form) {
+  form.querySelectorAll('.field-validation-valid').forEach(function(el) { el.textContent = ''; });
+}
+
+document.addEventListener('submit', async function(e) {
+  if (e.target.id !== 'sg-active-form') return;
+  e.preventDefault();
+  var form = e.target;
+  clearValidation(form);
+  var fd = new FormData(form);
+  var usp = new URLSearchParams(fd);
+  try {
+    var res = await fetch(form.action, {
+      method: 'POST', body: usp,
+      headers: { 'X-Requested-With':'XMLHttpRequest', 'Content-Type':'application/x-www-form-urlencoded' }
+    });
+    if (!res.ok) throw new Error('Erreur réseau');
+    var data = await res.json();
+    if (data.success) { closeModal(); window.location.reload(); }
+    else if (data.errors) {
+      for (var key in data.errors) {
+        var span = form.querySelector('[data-valmsg-for="' + key + '"]');
+        if (span) span.textContent = data.errors[key];
+      }
+    }
+  } catch(err) { alert("Une erreur est survenue."); }
+});
+
+// Recherche utilisateurs
+document.getElementById('srch-users').addEventListener('input', function() {
+  var s = this.value.toLowerCase();
+  document.querySelectorAll('#tbl-users tbody tr').forEach(function(r) {
+    r.style.display = !s || (r.dataset.search && r.dataset.search.toLowerCase().indexOf(s) >= 0) ? '' : 'none';
+  });
+});
+</script>
+}

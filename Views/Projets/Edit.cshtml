@@ -1,0 +1,163 @@
+@model SmartGPON.Web.ViewModels.ProjetUpdateVM
+@using SmartGPON.Core.Enums
+@{
+    ViewData["Title"] = "Modifier projet";
+    var canUpload = !User.IsInRole("Visiteur") && !User.IsInRole("TechTerrain");
+    var canDelete = User.IsInRole("Superviseur") || User.IsInRole("ChefProjet") || User.IsInRole("TechDessin");
+}
+
+<link rel="stylesheet" href="~/css/gpon-modal.css" />
+<link rel="stylesheet" href="~/css/gpon-fileui.css" />
+
+<div class="gpon-overlay">
+  <div class="gpon-modal" style="max-width:860px">
+    <div class="gpon-modal-header">
+      <h5><i class="bi bi-pencil me-2"></i>Modifier projet</h5>
+      <a href="@Url.Action("Index")" class="btn-close-modal">✕</a>
+    </div>
+    <div class="gpon-modal-body">
+      <form asp-action="Edit" method="post">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label asp-for="Nom" class="form-label text-muted small mb-1">Nom <span class="text-danger">*</span></label>
+            <input asp-for="Nom" class="form-control">
+            <span asp-validation-for="Nom" class="text-danger small"></span>
+          </div>
+          <div class="col-md-4">
+            <label asp-for="Statut" class="form-label text-muted small mb-1">Statut</label>
+            <select asp-for="Statut" class="form-select">
+              <option value="@ProjetStatut.EnCours">En cours</option>
+              <option value="@ProjetStatut.Termine">Terminé</option>
+              <option value="@ProjetStatut.Suspendu">Suspendu</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label text-muted small mb-1">Client <span class="text-danger">*</span></label>
+            <div style="position:relative;" id="client-wrapper">
+              @if (User.IsInRole("Superviseur"))
+              {
+                <div class="sg-unlock-overlay" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; cursor:pointer;" title="Triple-clic pour déverrouiller (Superviseur)"></div>
+              }
+              <select class="form-select" id="ClientIdSelect" disabled>
+                <option value="">— Sélectionner un client —</option>
+                @if (ViewBag.Clients != null)
+                {
+                  foreach (var c in (IEnumerable<SmartGPON.Core.Entities.Client>)ViewBag.Clients)
+                  {
+                    if (c.Id == Model.ClientId) { <option value="@c.Id" selected>@c.Nom (@c.Code)</option> }
+                    else { <option value="@c.Id">@c.Nom (@c.Code)</option> }
+                  }
+                }
+              </select>
+            </div>
+            <!-- Modèle valide en gardant l'ancienne valeur si non modifié -->
+            <input type="hidden" name="ClientId" id="ClientIdHidden" value="@Model.ClientId" />
+            <div id="unlock-warning-client" class="alert alert-warning py-1 px-2 mt-2 mb-0 small d-none" style="border-radius: 4px;">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i> Attention : Changer l'affectation est une action critique.
+            </div>
+          </div>
+
+          @* ── Zone upload ── *@
+          <div class="col-12 mt-4 pt-2 border-top">
+            <label class="form-label text-muted small mb-2">
+              <i class="bi bi-paperclip me-1"></i>Fichiers (optionnel)
+            </label>
+            <div id="edit-file-zone"
+                 data-upload-url="@Url.Action("UploadAjax","Resources")"
+                 data-delete-url="@Url.Action("DeleteAjax","Resources")"
+                 data-getfiles-url="@Url.Action("GetFiles","Resources")"
+                 data-projet-id="@Model.Id"
+                 data-zone-id=""
+                 data-can-upload="@canUpload.ToString().ToLower()"
+                 data-can-delete="@canDelete.ToString().ToLower()">
+                 
+              @if (canUpload)
+              {
+                <div class="sg-file-zone" id="edit-upload-trigger" tabindex="0" role="button" aria-label="Zone de dépôt de fichiers">
+                  <i class="bi bi-cloud-upload"></i>
+                  Glisser-déposer ou cliquer pour ajouter des fichiers
+                  <br><small class="text-muted">Max 50 MB · extensions autorisées</small>
+                </div>
+                <input type="file" id="edit-file-input" class="d-none" multiple />
+              }
+              
+              <div class="sg-file-list mt-3" id="edit-file-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gpon-modal-footer mt-4">
+          <a href="@Url.Action("Index")" class="btn-cancel">Annuler</a>
+          <button type="submit" class="btn sg-btn sg-btn-primary">
+            <i class="bi bi-check2 me-1"></i>Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+  <script src="~/js/gpon-fileui.js"></script>
+  <script>
+    // Charger la liste des fichiers existants
+    const sgUrls = {
+      upload:       '@Url.Action("UploadAjax","Resources")',
+      delete_:      '@Url.Action("DeleteAjax","Resources")',
+      getFiles:     '@Url.Action("GetFiles","Resources")',
+      downloadBase: '@Url.Action("Download","Resources")'
+    };
+    loadFileList(@Model.Id, null, 'edit-file-list', sgUrls);
+
+    @if (canUpload)
+    {
+      <text>
+      // Bouton Ajouter → input file
+      document.getElementById('edit-upload-trigger')?.addEventListener('click', function() {
+          document.getElementById('edit-file-input').click();
+      });
+      document.getElementById('edit-file-input')?.addEventListener('change', async function() {
+          for (const file of Array.from(this.files)) {
+              const r = await uploadFileAjax(@Model.Id, null, file, sgUrls);
+              if (r.success) {
+                  // Recharger la liste
+                  loadFileList(@Model.Id, null, 'edit-file-list', sgUrls);
+              } else {
+                  alert(r.error || 'Erreur upload.');
+              }
+          }
+          this.value = '';
+      });
+      </text>
+    }
+
+    @if (!ViewData.ModelState.IsValid) {
+      <text>document.querySelector('.gpon-modal')?.scrollIntoView({behavior:'smooth'});</text>
+    }
+
+    @if (User.IsInRole("Superviseur"))
+    {
+      <text>
+      const overlayClient = document.querySelector('.sg-unlock-overlay');
+      const selectClient = document.getElementById('ClientIdSelect');
+      const hiddenClient = document.getElementById('ClientIdHidden');
+      const warningClient = document.getElementById('unlock-warning-client');
+
+      if (overlayClient) {
+          overlayClient.addEventListener('click', function(e) {
+              if (e.detail === 3) {
+                  overlayClient.remove();
+                  selectClient.removeAttribute('disabled');
+                  warningClient.classList.remove('d-none');
+                  selectClient.addEventListener('change', function() {
+                      hiddenClient.value = this.value;
+                  });
+              }
+          });
+      }
+      </text>
+    }
+  </script>
+}

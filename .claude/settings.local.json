@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xargs grep:*)",
+      "Bash(grep -A5 EquipementType.Fibre /c/Projets/SmartGPON -r --include=*.cs)",
+      "Bash(dotnet build:*)",
+      "Bash(grep -n \"class TodoListeZone\" \"C:\\\\Projets\\\\SmartGPON/Core/Entities/\"*.cs)"
+    ]
+  }
+}
