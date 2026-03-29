@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    SmartGPON v3 - site.css
    Theme: Telecom engineering design system (Bootstrap + pure CSS)
    ============================================================ */
@@ -405,11 +405,7 @@ body.collapsed #main {
 
 .page-header {
   padding: 24px 28px 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
+  display: block;
 }
 
 .page-title {

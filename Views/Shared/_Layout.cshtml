@@ -120,6 +120,13 @@
   <!-- Gestion -->
   <div class="sidebar-section">
     <div class="sidebar-label">Gestion</div>
+    @if (!User.IsInRole("Visiteur"))
+    {
+      <a asp-controller="Assignments" asp-action="Index" class="@Nav("assignments")">
+        <span class="nav-icon"><i class="bi bi-people-fill" style="font-size:15px;color:var(--color-text-muted)"></i></span>
+        <span class="nav-text">Affectations</span>
+      </a>
+    }
     <a asp-controller="Clients" asp-action="Index" class="@Nav("clients")">
       <span class="nav-icon"><i class="bi bi-people" style="font-size:15px;color:var(--color-text-muted)"></i></span>
       <span class="nav-text">Clients</span>
@@ -157,13 +164,6 @@
       <span class="nav-icon"><i class="bi bi-bezier2" style="font-size:15px;color:var(--color-text-muted)"></i></span>
       <span class="nav-text">Fibres</span>
     </a>
-    @if (!User.IsInRole("Visiteur"))
-    {
-      <a asp-controller="Assignments" asp-action="Index" class="@Nav("assignments")">
-        <span class="nav-icon"><i class="bi bi-people-fill" style="font-size:15px;color:var(--color-text-muted)"></i></span>
-        <span class="nav-text">Affectations</span>
-      </a>
-    }
   </div>
 
   <!-- Sécurité -->

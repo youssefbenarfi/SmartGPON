@@ -194,18 +194,24 @@ namespace SmartGPON.Web.Controllers
                 .ToListAsync();
 
             // Droits
-            bool canUpload = IsSuperviseur || await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId && a.ProjetId == z.ProjetId && a.IsActive &&
-                (a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.ChefProjet ||
-                 a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.TechDessin));
+            bool canUpload = IsSuperviseur || await (from a in Db.UserProjectAssignments
+                                                     join u in Db.Users on a.UserId equals u.Id
+                                                     where a.UserId == CurrentUserId && a.ProjetId == z.ProjetId && a.IsActive &&
+                                                           (u.PosteType == SmartGPON.Core.Enums.PosteType.ChefProjet ||
+                                                            u.PosteType == SmartGPON.Core.Enums.PosteType.TechDessin)
+                                                     select a).AnyAsync();
 
-            bool canDelDirect = IsSuperviseur || await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId && a.ProjetId == z.ProjetId && a.IsActive &&
-                a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.ChefProjet);
+            bool canDelDirect = IsSuperviseur || await (from a in Db.UserProjectAssignments
+                                                        join u in Db.Users on a.UserId equals u.Id
+                                                        where a.UserId == CurrentUserId && a.ProjetId == z.ProjetId && a.IsActive &&
+                                                              u.PosteType == SmartGPON.Core.Enums.PosteType.ChefProjet
+                                                        select a).AnyAsync();
 
-            bool canReqDel = await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId && a.ProjetId == z.ProjetId && a.IsActive &&
-                a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.TechDessin);
+            bool canReqDel = await (from a in Db.UserProjectAssignments
+                                    join u in Db.Users on a.UserId equals u.Id
+                                    where a.UserId == CurrentUserId && a.ProjetId == z.ProjetId && a.IsActive &&
+                                          u.PosteType == SmartGPON.Core.Enums.PosteType.TechDessin
+                                    select a).AnyAsync();
 
             bool canReview = IsSuperviseur || canDelDirect;
 

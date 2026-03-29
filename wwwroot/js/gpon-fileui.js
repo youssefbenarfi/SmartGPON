@@ -112,33 +112,52 @@ function _showError(list, msg) {
     setTimeout(() => div.remove(), 5000);
 }
 
-function _appendFileItem(list, file, mode, urls, canDelete) {
+function _appendFileItem(list, file, mode, urls, canDelete = true) {
     const item = document.createElement('div');
-    item.className = 'sg-file-item';
+    item.className = 'sg-file-item d-flex align-items-center mb-2 px-3 py-2 border rounded bg-white';
     item.dataset.tempId = file.tempId || '';
     item.dataset.resourceId = file.id || '';
-    item.innerHTML = `
-        <i class="bi ${_extIcon(file.fileExtension)} sg-file-icon"></i>
-        <span class="sg-file-name">${_esc(file.nomFichier)}${file.fileExtension || ''}</span>
-        <span class="sg-file-meta">${_formatSize(file.fileSize)}</span>
-        <button class="sg-btn-remove" title="Retirer" aria-label="Retirer">✕</button>`;
+    
+    const isTemp = !!file.tempId;
 
-    item.querySelector('.sg-btn-remove').addEventListener('click', async () => {
-        if (mode === 'temp') {
-            if (file.tempId) await deleteFileAjax(null, urls, { tempId: file.tempId, sessionGuid: item.dataset.sessionGuid });
-            item.remove();
-        } else {
-            if (!file.id) { item.remove(); return; }
-            const r = await deleteFileAjax(file.id, urls);
-            if (r.success) {
-                if (r.requestedDeletion) {
-                    item.querySelector('.sg-file-name').insertAdjacentHTML('afterend',
-                        '<span class="sg-file-pending ms-1">Demande en cours</span>');
-                    item.querySelector('.sg-btn-remove').remove();
-                } else item.remove();
+    let actions = `<div class="ms-auto d-flex gap-1">`;
+    if (!isTemp && file.id && urls.viewBase && urls.downloadBase) {
+        actions += `<a href="${urls.viewBase}/${file.id}" target="_blank" class="btn btn-sm btn-light py-0 px-2 text-primary border" title="Prévisualiser"><i class="bi bi-eye"></i></a>`;
+        actions += `<a href="${urls.downloadBase}/${file.id}" download="${_esc(file.nomFichier)}${file.fileExtension||''}" class="btn btn-sm btn-light py-0 px-2 text-secondary border" title="Télécharger"><i class="bi bi-download"></i></a>`;
+    }
+    if (canDelete) {
+        actions += `<button type="button" class="btn btn-sm btn-light py-0 px-2 text-danger sg-btn-remove border" title="Supprimer"><i class="bi bi-x-lg"></i></button>`;
+    }
+    actions += `</div>`;
+
+    item.innerHTML = `
+        <i class="bi ${_extIcon(file.fileExtension)} sg-file-icon me-2 fs-5 text-secondary"></i>
+        <div class="d-flex flex-column" style="min-width:0;">
+            <span class="sg-file-name fw-500 text-truncate text-dark" style="max-width:250px;" title="${_esc(file.nomFichier)}${file.fileExtension || ''}">${_esc(file.nomFichier)}${file.fileExtension || ''}</span>
+            <span class="sg-file-meta text-muted small" style="font-size:0.75em;">${_formatSize(file.fileSize)}</span>
+        </div>
+        ${actions}`;
+
+    const removeBtn = item.querySelector('.sg-btn-remove');
+    if (removeBtn) {
+        removeBtn.addEventListener('click', async () => {
+            if (!confirm(`Tenter la suppression de ce document ?`)) return;
+            if (mode === 'temp') {
+                if (file.tempId) await deleteFileAjax(null, urls, { tempId: file.tempId, sessionGuid: item.dataset.sessionGuid });
+                item.remove();
+            } else {
+                if (!file.id) { item.remove(); return; }
+                const r = await deleteFileAjax(file.id, urls);
+                if (r.success) {
+                    if (r.requestedDeletion) {
+                        item.querySelector('.sg-file-meta').insertAdjacentHTML('beforeend',
+                            ' <span class="sg-file-pending badge bg-warning text-dark ms-1" style="font-size:10px;">Demande en cours</span>');
+                        removeBtn.remove();
+                    } else item.remove();
+                } else alert(r.error || 'Erreur lors de la suppression.');
             }
-        }
-    });
+        });
+    }
     list.appendChild(item);
 }
 
@@ -191,10 +210,10 @@ async function deleteFileAjax(resourceId, urls, tempOpts) {
 }
 
 // ── 5. loadFileList ─────────────────────────────────────────────────────────
-async function loadFileList(projetId, zoneId, containerId, urls) {
+async function loadFileList(projetId, zoneId, containerId, urls, editable = false, canDelete = false) {
     const list = document.getElementById(containerId);
     if (!list) return;
-    list.innerHTML = '<div class="sg-file-list-empty">Chargement…</div>';
+    list.innerHTML = '<div class="sg-file-list-empty py-4 text-center text-muted"><i class="bi bi-hourglass-split"></i> Chargement…</div>';
 
     let url = `${urls.getFiles}?projetId=${projetId}`;
     if (zoneId) url += `&zoneId=${zoneId}`;
@@ -205,23 +224,41 @@ async function loadFileList(projetId, zoneId, containerId, urls) {
         list.innerHTML = '';
 
         if (!data.length) {
-            list.innerHTML = '<div class="sg-file-list-empty">Aucun fichier.</div>';
+            list.innerHTML = '<div class="sg-file-list-empty py-4 text-center text-muted" style="background:#fcfcfc;border:1px dashed #ddd;border-radius:6px;">Aucun fichier attaché.</div>';
             return;
         }
+        
         data.forEach(f => {
-            const link = document.createElement('a');
-            link.href     = `${urls.downloadBase}/${f.id}`;
-            link.download = f.nomFichier + (f.fileExtension || '');
-            link.className = 'sg-doc-file-item';
-            link.innerHTML = `
-                <i class="bi ${_extIcon(f.fileExtension)}"></i>
-                <span>${_esc(f.nomFichier)}${_esc(f.fileExtension || '')}</span>
-                ${f.hasPendingDeletion ? '<span class="sg-file-pending ms-1">Demande en cours</span>' : ''}
-                <span class="sg-doc-file-meta">${_formatSize(f.fileSize)}</span>`;
-            list.appendChild(link);
+            if (editable) {
+                _appendFileItem(list, f, 'ajax', urls, canDelete);
+                if (f.hasPendingDeletion) {
+                    const el = list.lastElementChild;
+                    el.querySelector('.sg-file-meta').insertAdjacentHTML('beforeend', ' <span class="badge bg-warning text-dark ms-1" style="font-size:10px;">Demande en cours</span>');
+                    const rbtn = el.querySelector('.sg-btn-remove');
+                    if (rbtn) rbtn.remove();
+                }
+            } else {
+                // Lecture seule (openDocPopup)
+                const item = document.createElement('div');
+                item.className = 'sg-file-item d-flex align-items-center py-2 px-3 border-bottom';
+                
+                let actions = `<div class="ms-auto d-flex gap-1">`;
+                if (urls.viewBase) actions += `<a href="${urls.viewBase}/${f.id}" target="_blank" class="btn btn-sm btn-light py-0 px-2 text-primary border" title="Prévisualiser"><i class="bi bi-eye"></i></a>`;
+                if (urls.downloadBase) actions += `<a href="${urls.downloadBase}/${f.id}" download="${_esc(f.nomFichier)}${f.fileExtension||''}" class="btn btn-sm btn-light py-0 px-2 text-secondary border" title="Télécharger"><i class="bi bi-download"></i></a>`;
+                actions += `</div>`;
+
+                item.innerHTML = `
+                    <i class="bi ${_extIcon(f.fileExtension)} me-3 fs-5 text-secondary"></i>
+                    <div class="d-flex flex-column me-2">
+                        <span class="fw-500 text-dark">${_esc(f.nomFichier)}${_esc(f.fileExtension || '')} ${f.hasPendingDeletion ? '<span class="badge bg-warning text-dark ms-1">Suppr...</span>' : ''}</span>
+                        <span class="text-muted small" style="font-size:0.75em">${_formatSize(f.fileSize)}</span>
+                    </div>
+                    ${actions}`;
+                list.appendChild(item);
+            }
         });
     } catch {
-        list.innerHTML = '<div class="sg-file-list-empty text-danger">Erreur de chargement.</div>';
+        list.innerHTML = '<div class="sg-file-list-empty text-danger p-3 border border-danger rounded">Erreur de chargement réseau.</div>';
     }
 }
 

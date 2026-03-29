@@ -527,8 +527,14 @@ namespace SmartGPON.Web.ViewModels
     {
         [Required] public string UserId { get; set; } = string.Empty;
         public int ProjetId { get; set; }
-        [Required] public AssignmentType AssignmentType { get; set; }
         public int? ZoneId { get; set; }
+    }
+    public class UserProjectAssignmentCreateManyVM
+    {
+        [Required] public string UserId { get; set; } = string.Empty;
+        public int ProjetId { get; set; }
+        public List<int>? ZoneIds { get; set; }
+        public bool IsAllZones { get; set; }
     }
     public class UserProjectAssignmentDisplayVM
     {
@@ -539,7 +545,7 @@ namespace SmartGPON.Web.ViewModels
         public string? Specialite { get; set; }
         public int ProjetId { get; set; }
         public string ProjetNom { get; set; } = string.Empty;
-        public AssignmentType AssignmentType { get; set; }
+        public PosteType PosteType { get; set; }
         public int? ZoneId { get; set; }
         public string? ZoneNom { get; set; }
         public bool IsActive { get; set; }

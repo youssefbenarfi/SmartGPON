@@ -26,10 +26,12 @@ namespace SmartGPON.Web.Controllers
             if (IsVisiteur) return false;
             if (IsSuperviseur) return true;
             // Membre = ChefProjet ou TechDessin sur au moins un projet
-            var hasWriteRole = await Db.UserProjectAssignments
-                .AnyAsync(a => a.UserId == CurrentUserId && a.IsActive &&
-                              (a.AssignmentType == AssignmentType.ChefProjet ||
-                               a.AssignmentType == AssignmentType.TechDessin));
+            var hasWriteRole = await (from a in Db.UserProjectAssignments
+                                      join u in Db.Users on a.UserId equals u.Id
+                                      where a.UserId == CurrentUserId && a.IsActive &&
+                                            (u.PosteType == PosteType.ChefProjet ||
+                                             u.PosteType == PosteType.TechDessin)
+                                      select a).AnyAsync();
             return hasWriteRole;
         }
 
@@ -106,9 +108,10 @@ namespace SmartGPON.Web.Controllers
 
             var canUpdate = await CanUpdateAsync();
 
-            // Sync nettoyage uniquement (triggerRecalc=false) : supprime les entrées obsolètes
-            // sans déclencher RecalcZoneProgression → le statut forcé manuellement est PRÉSERVÉ
-            await _prog.SyncTodoZone(zoneId, triggerRecalc: false);
+            // Sync + recalcul systématique à chaque ouverture de zone
+            // → garantit que la progression en colonne gauche est toujours à jour,
+            //   même si un changement d'état externe a eu lieu depuis la dernière visite.
+            await _prog.SyncTodoZone(zoneId, triggerRecalc: true);
 
             // ── Charger les statuts Todo (équipements suivis uniquement) ──
             var todos = await Db.TodoListesZones

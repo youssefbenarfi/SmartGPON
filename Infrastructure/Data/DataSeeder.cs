@@ -128,23 +128,22 @@ namespace SmartGPON.Infrastructure.Data
             // ── 7. AFFECTATIONS (USER PROJECT ASSIGNMENTS) ───────────
             if (chef != null)
             {
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = chef.Id, ProjetId = p1.Id, AssignmentType = AssignmentType.ChefProjet });
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = chef.Id, ProjetId = p2.Id, AssignmentType = AssignmentType.ChefProjet });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = chef.Id, ProjetId = p1.Id });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = chef.Id, ProjetId = p2.Id });
             }
             if (chef2 != null)
             {
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = chef2.Id, ProjetId = p3.Id, AssignmentType = AssignmentType.ChefProjet });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = chef2.Id, ProjetId = p3.Id });
             }
             if (terrain != null)
             {
-                // Assigné complet projet 1, et zone spécifique Z3 du projet 2
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = terrain.Id, ProjetId = p1.Id, AssignmentType = AssignmentType.TechTerrain });
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = terrain.Id, ProjetId = p2.Id, ZoneId = z3.Id, AssignmentType = AssignmentType.TechTerrain });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = terrain.Id, ProjetId = p1.Id });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = terrain.Id, ProjetId = p2.Id, ZoneId = z3.Id });
             }
             if (dessin != null)
             {
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = dessin.Id, ProjetId = p1.Id, AssignmentType = AssignmentType.TechDessin });
-                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = dessin.Id, ProjetId = p3.Id, AssignmentType = AssignmentType.TechDessin });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = dessin.Id, ProjetId = p1.Id });
+                db.UserProjectAssignments.Add(new UserProjectAssignment { UserId = dessin.Id, ProjetId = p3.Id });
             }
             await db.SaveChangesAsync();
 

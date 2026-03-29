@@ -107,9 +107,10 @@
       upload:       '@Url.Action("UploadAjax","Resources")',
       delete_:      '@Url.Action("DeleteAjax","Resources")',
       getFiles:     '@Url.Action("GetFiles","Resources")',
-      downloadBase: '@Url.Action("Download","Resources")'
+      downloadBase: '@Url.Action("Download","Resources")',
+      viewBase:     '@Url.Action("ViewFile","Resources")'
     };
-    loadFileList(@Model.Id, null, 'edit-file-list', sgUrls);
+    loadFileList(@Model.Id, null, 'edit-file-list', sgUrls, true, @canDelete.ToString().ToLower());
 
     @if (canUpload)
     {
@@ -123,7 +124,7 @@
               const r = await uploadFileAjax(@Model.Id, null, file, sgUrls);
               if (r.success) {
                   // Recharger la liste
-                  loadFileList(@Model.Id, null, 'edit-file-list', sgUrls);
+                  loadFileList(@Model.Id, null, 'edit-file-list', sgUrls, true, @canDelete.ToString().ToLower());
               } else {
                   alert(r.error || 'Erreur upload.');
               }

@@ -197,9 +197,8 @@ namespace SmartGPON.Infrastructure.Data
 
             // ── UserProjectAssignment ───────────────────────
             b.Entity<UserProjectAssignment>()
-                .HasIndex(e => new { e.UserId, e.ProjetId, e.AssignmentType }).IsUnique();
+                .HasIndex(e => new { e.UserId, e.ProjetId, e.ZoneId }).IsUnique();
             b.Entity<UserProjectAssignment>().HasIndex(e => e.ProjetId);
-            b.Entity<UserProjectAssignment>().Property(e => e.AssignmentType).HasConversion<byte>();
             b.Entity<UserProjectAssignment>()
                 .HasOne(e => e.Projet).WithMany(e => e.UserProjectAssignments)
                 .HasForeignKey(e => e.ProjetId).OnDelete(DeleteBehavior.Cascade);

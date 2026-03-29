@@ -38,9 +38,15 @@ namespace SmartGPON.Infrastructure.Services
             catch (Exception ex) { _log.LogError(ex, "IsAssignedToProjectAsync error"); throw; }
         }
 
-        public async Task<bool> IsAssignedToProjectAsync(string userId, int projetId, AssignmentType assignmentType)
+        public async Task<bool> IsAssignedToProjectAsync(string userId, int projetId, PosteType posteType)
         {
-            try { return await _db.UserProjectAssignments.AnyAsync(a => a.UserId == userId && a.ProjetId == projetId && a.AssignmentType == assignmentType && a.IsActive); }
+            try {
+                return await (from a in _db.UserProjectAssignments
+                              join u in _db.Users on a.UserId equals u.Id
+                              where a.UserId == userId && a.ProjetId == projetId && a.IsActive
+                                 && u.PosteType == posteType
+                              select a).AnyAsync();
+            }
             catch (Exception ex) { _log.LogError(ex, "IsAssignedToProjectAsync error"); throw; }
         }
 

@@ -2,7 +2,13 @@
 @inject SmartGPON.Infrastructure.Data.ApplicationDbContext Db
 @using SmartGPON.Core.Enums
 @using SmartGPON.Helpers
-@{ ViewData["Title"] = "Projets"; }
+@{ 
+    ViewData["Title"] = "Projets"; 
+    var clientsDispos = Db.Clients.Where(c => c.IsActive).OrderBy(c => c.Nom).ToList();
+    var currentSessionGuid = Guid.NewGuid().ToString();
+    var canUpload = !User.IsInRole("Visiteur") && !User.IsInRole("TechTerrain");
+    var canDelete = User.IsInRole("Superviseur") || User.IsInRole("ChefProjet") || User.IsInRole("TechDessin");
+}
 
 <link rel="stylesheet" href="~/css/gpon-fileui.css" />
 <link rel="stylesheet" href="~/css/gpon-todo.css" />
@@ -128,6 +134,7 @@ filt.addEventListener('change', filter);
 var sgUrls = {
   getFiles:     '@Url.Action("GetFiles","Resources")',
   downloadBase: '@Url.Action("Download","Resources")',
+  viewBase:     '@Url.Action("ViewFile","Resources")',
   create:       '@Url.Action("Create")',
   edit:         '@Url.Action("Edit", new { id = "__ID__" })'
 };
@@ -192,10 +199,11 @@ function openEditModal(btn) {
           upload:       '@Url.Action("UploadAjax","Resources")',
           delete_:      '@Url.Action("DeleteAjax","Resources")',
           getFiles:     '@Url.Action("GetFiles","Resources")',
-          downloadBase: '@Url.Action("Download","Resources")'
+          downloadBase: '@Url.Action("Download","Resources")',
+          viewBase:     '@Url.Action("ViewFile","Resources")'
       };
       
-      loadFileList(btn.dataset.id, null, 'edit-file-list', suUrls);
+      loadFileList(btn.dataset.id, null, 'edit-file-list', suUrls, true, @canDelete.ToString().ToLower());
       
       const uploadTrigger = form.querySelector('#edit-upload-trigger');
       const fileInput = form.querySelector('#edit-file-input');
@@ -205,7 +213,7 @@ function openEditModal(btn) {
               for (const file of Array.from(this.files)) {
                   const r = await uploadFileAjax(btn.dataset.id, null, file, suUrls);
                   if (r.success) {
-                      loadFileList(btn.dataset.id, null, 'edit-file-list', suUrls);
+                      loadFileList(btn.dataset.id, null, 'edit-file-list', suUrls, true, @canDelete.ToString().ToLower());
                   } else {
                       alert(r.error || 'Erreur upload.');
                   }
@@ -303,12 +311,7 @@ document.querySelectorAll('form[DELETEGUARD]').forEach(form => {
 </script>
 }
 
-@{
-    var clientsDispos = Db.Clients.Where(c => c.IsActive).OrderBy(c => c.Nom).ToList();
-    var currentSessionGuid = Guid.NewGuid().ToString();
-    var canUpload = !User.IsInRole("Visiteur") && !User.IsInRole("TechTerrain");
-    var canDelete = User.IsInRole("Superviseur") || User.IsInRole("ChefProjet") || User.IsInRole("TechDessin");
-}
+
 
 <div id="template-create-projet" style="display:none;"> 
   <input type="hidden" name="sessionGuid" value="@currentSessionGuid" />

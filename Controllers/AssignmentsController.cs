@@ -106,7 +106,7 @@ namespace SmartGPON.Web.Controllers
                         Specialite = u.Specialite,
                         ProjetId = a.ProjetId,
                         ProjetNom = a.Projet.Nom,
-                        AssignmentType = a.AssignmentType,
+                        PosteType = u.PosteType,
                         ZoneId = a.ZoneId,
                         ZoneNom = a.Zone?.Nom,
                         IsActive = a.IsActive,
@@ -178,8 +178,13 @@ namespace SmartGPON.Web.Controllers
                     a.Id,
                     a.ProjetId,
                     projetNom = a.Projet.Nom,
-                    assignmentType = a.AssignmentType.ToString(),
-                    assignmentTypeInt = (int)a.AssignmentType,
+                    posteType = (int)targetUser.PosteType,
+                    posteBadge = targetUser.PosteType switch {
+                        PosteType.ChefProjet  => "Chef",
+                        PosteType.TechTerrain => "T.Terrain",
+                        PosteType.TechDessin  => "T.Dessin",
+                        _ => "?"
+                    },
                     a.ZoneId,
                     zoneNom = a.Zone?.Nom,
                     a.AssignedAt
@@ -227,7 +232,7 @@ namespace SmartGPON.Web.Controllers
                         ProjetId = vm.ProjetId,
                         RequestedByUserId = CurrentUserId,
                         TargetType = "Assignment:Chef",
-                        ActionType = $"Create:{vm.UserId}:{(int)vm.AssignmentType}:{vm.ZoneId}",
+                        ActionType = $"Create:{vm.UserId}:{vm.ZoneId}",
                         Status = 0
                     });
                     await LogAsync(vm.ProjetId, "ApprovalRequest", "Assignment", null,
@@ -239,7 +244,6 @@ namespace SmartGPON.Web.Controllers
             // Vérifier doublon
             var exists = await Db.UserProjectAssignments.AnyAsync(a =>
                 a.UserId == vm.UserId && a.ProjetId == vm.ProjetId
-                && a.AssignmentType == vm.AssignmentType
                 && a.ZoneId == vm.ZoneId && a.IsActive);
             if (exists)
                 return Json(new { success = false, errors = new Dictionary<string,string> { { "UserId", "Cette affectation existe déjà." } } });
@@ -247,7 +251,7 @@ namespace SmartGPON.Web.Controllers
             var assignment = new UserProjectAssignment
             {
                 UserId = vm.UserId, ProjetId = vm.ProjetId,
-                AssignmentType = vm.AssignmentType, ZoneId = vm.ZoneId,
+                ZoneId = vm.ZoneId,
                 IsActive = true, AssignedAt = DateTime.UtcNow
             };
             Db.UserProjectAssignments.Add(assignment);
@@ -255,6 +259,108 @@ namespace SmartGPON.Web.Controllers
 
             await LogAsync(vm.ProjetId, "Create", "Assignment", assignment.Id,
                 $"Affectation créée: {targetUser.FirstName} {targetUser.LastName} → Projet {vm.ProjetId}");
+
+            return Json(new { success = true });
+        }
+        
+        // ── ASSIGNMENT CREATE MANY (AJAX) ────────────────────────
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> AssignmentCreateMany(UserProjectAssignmentCreateManyVM vm)
+        {
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState
+                    .Where(kvp => kvp.Value!.Errors.Any())
+                    .ToDictionary(kvp => kvp.Key, kvp => kvp.Value!.Errors.First().ErrorMessage);
+                return Json(new { success = false, errors });
+            }
+
+            if (!IsSuperviseur)
+            {
+                var currentUser = await _userMgr.FindByIdAsync(CurrentUserId);
+                bool isTech = currentUser?.PosteType == PosteType.TechTerrain
+                           || currentUser?.PosteType == PosteType.TechDessin;
+                if (isTech)
+                    return Json(new { success = false, errors = new Dictionary<string,string> { { "Id", "Accès refusé : lecture seule." } } });
+            }
+
+            var targetUser = await _userMgr.FindByIdAsync(vm.UserId);
+            if (targetUser == null)
+                return Json(new { success = false, errors = new Dictionary<string,string> { { "UserId", "Utilisateur introuvable." } } });
+
+            if (!IsSuperviseur)
+            {
+                var currentUser = await _userMgr.FindByIdAsync(CurrentUserId);
+                bool isChef = currentUser?.PosteType == PosteType.ChefProjet;
+                bool needsApproval = isChef && targetUser.PosteType == PosteType.ChefProjet;
+
+                if (needsApproval)
+                {
+                    await _approvalSvc.CreateAsync(new ApprovalRequest
+                    {
+                        ProjetId = vm.ProjetId,
+                        RequestedByUserId = CurrentUserId,
+                        TargetType = "Assignment:Chef",
+                        ActionType = $"CreateMany:{vm.UserId}",
+                        Status = 0
+                    });
+                    await LogAsync(vm.ProjetId, "ApprovalRequest", "Assignment", null,
+                        $"Demande d'affectations (lots) Chef envoyée pour {targetUser.FirstName} {targetUser.LastName}");
+                    return Json(new { success = true, pendingApproval = true, message = "Demande d'affectations envoyée pour approbation." });
+                }
+            }
+
+            var newAssignments = new List<UserProjectAssignment>();
+
+            if (targetUser.PosteType == PosteType.ChefProjet || vm.IsAllZones || (vm.ZoneIds == null || !vm.ZoneIds.Any()))
+            {
+                var exists = await Db.UserProjectAssignments.AnyAsync(a =>
+                    a.UserId == vm.UserId && a.ProjetId == vm.ProjetId
+                    && a.ZoneId == null && a.IsActive);
+                
+                if (!exists)
+                {
+                    newAssignments.Add(new UserProjectAssignment
+                    {
+                        UserId = vm.UserId, ProjetId = vm.ProjetId, ZoneId = null,
+                        IsActive = true, AssignedAt = DateTime.UtcNow
+                    });
+                }
+            }
+            else
+            {
+                var existingZones = await Db.UserProjectAssignments
+                    .Where(a => a.UserId == vm.UserId && a.ProjetId == vm.ProjetId && a.IsActive && a.ZoneId != null)
+                    .Select(a => a.ZoneId)
+                    .ToListAsync();
+                
+                var globalProjectExists = await Db.UserProjectAssignments
+                    .AnyAsync(a => a.UserId == vm.UserId && a.ProjetId == vm.ProjetId && a.IsActive && a.ZoneId == null);
+
+                if (!globalProjectExists)
+                {
+                    foreach(var zId in vm.ZoneIds.Distinct())
+                    {
+                        if (!existingZones.Contains(zId))
+                        {
+                            newAssignments.Add(new UserProjectAssignment
+                            {
+                                UserId = vm.UserId, ProjetId = vm.ProjetId, ZoneId = zId,
+                                IsActive = true, AssignedAt = DateTime.UtcNow
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (newAssignments.Any())
+            {
+                Db.UserProjectAssignments.AddRange(newAssignments);
+                await Db.SaveChangesAsync();
+                
+                await LogAsync(vm.ProjetId, "Create", "Assignment", null,
+                    $"Affectation(s) crées ({newAssignments.Count} ligne(s)): {targetUser.FirstName} {targetUser.LastName} → Projet {vm.ProjetId}");
+            }
 
             return Json(new { success = true });
         }

@@ -257,8 +257,7 @@ namespace SmartGPON.Core.Entities
         public int Id { get; set; }
         [Required, MaxLength(450)] public string UserId { get; set; } = string.Empty;
         public int ProjetId { get; set; }
-        public AssignmentType AssignmentType { get; set; }
-        public int? ZoneId { get; set; }   // TechTerrain only
+        public int? ZoneId { get; set; }
         public bool IsActive { get; set; } = true;
         public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
 

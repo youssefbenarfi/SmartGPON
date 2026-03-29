@@ -19,8 +19,8 @@ namespace SmartGPON.Core.Interfaces
         /// <summary>Check if user is assigned to project with any role.</summary>
         Task<bool> IsAssignedToProjectAsync(string userId, int projetId);
 
-        /// <summary>Check if user is assigned to project with a specific AssignmentType.</summary>
-        Task<bool> IsAssignedToProjectAsync(string userId, int projetId, AssignmentType assignmentType);
+        /// <summary>Check if user is assigned to project with a specific PosteType.</summary>
+        Task<bool> IsAssignedToProjectAsync(string userId, int projetId, PosteType posteType);
 
         /// <summary>Determine if ClaimsPrincipal can write to project scope.</summary>
         Task<bool> CanWriteProjectScopeAsync(ClaimsPrincipal user, int projetId);

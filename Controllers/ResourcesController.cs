@@ -60,31 +60,37 @@ namespace SmartGPON.Web.Controllers
         private async Task<bool> CanUpload(int projetId)
         {
             if (IsSuperviseur) return true;
-            return await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId &&
-                a.ProjetId == projetId &&
-                a.IsActive &&
-                (a.AssignmentType == AssignmentType.ChefProjet ||
-                 a.AssignmentType == AssignmentType.TechDessin));
+            return await (from a in Db.UserProjectAssignments
+                          join u in Db.Users on a.UserId equals u.Id
+                          where a.UserId == CurrentUserId &&
+                                a.ProjetId == projetId &&
+                                a.IsActive &&
+                                (u.PosteType == PosteType.ChefProjet ||
+                                 u.PosteType == PosteType.TechDessin)
+                          select a).AnyAsync();
         }
 
         private async Task<bool> CanDeleteDirect(int projetId)
         {
             if (IsSuperviseur) return true;
-            return await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId &&
-                a.ProjetId == projetId &&
-                a.IsActive &&
-                a.AssignmentType == AssignmentType.ChefProjet);
+            return await (from a in Db.UserProjectAssignments
+                          join u in Db.Users on a.UserId equals u.Id
+                          where a.UserId == CurrentUserId &&
+                                a.ProjetId == projetId &&
+                                a.IsActive &&
+                                u.PosteType == PosteType.ChefProjet
+                          select a).AnyAsync();
         }
 
         private async Task<bool> CanRequestDelete(int projetId)
         {
-            return await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId &&
-                a.ProjetId == projetId &&
-                a.IsActive &&
-                a.AssignmentType == AssignmentType.TechDessin);
+            return await (from a in Db.UserProjectAssignments
+                          join u in Db.Users on a.UserId equals u.Id
+                          where a.UserId == CurrentUserId &&
+                                a.ProjetId == projetId &&
+                                a.IsActive &&
+                                u.PosteType == PosteType.TechDessin
+                          select a).AnyAsync();
         }
 
         private async Task<bool> CanReview(int projetId)
@@ -196,6 +202,24 @@ namespace SmartGPON.Web.Controllers
             if (!System.IO.File.Exists(fullPath)) return NotFound();
 
             return PhysicalFile(fullPath, resource.ContentType, resource.NomFichier);
+        }
+
+        // ── ViewFile GET — Inline (Prévisualisation) ─────────
+        [HttpGet]
+        public async Task<IActionResult> ViewFile(int id)
+        {
+            var resource = await Db.Resources.FindAsync(id);
+            if (resource == null) return NotFound();
+
+            var ids = await AccessibleProjetIdsAsync();
+            if (!ids.Contains(resource.ProjetId)) return NotFound();
+
+            var uploadRoot = Path.Combine(_env.ContentRootPath, _config.GetValue<string>("FileUpload:UploadPath") ?? "uploads");
+            var fullPath   = Path.Combine(uploadRoot, resource.CheminFichier);
+            if (!System.IO.File.Exists(fullPath)) return NotFound();
+
+            // Pas de paramètre filename = Content-Disposition: inline (affichage par le navigateur)
+            return PhysicalFile(fullPath, resource.ContentType ?? "application/octet-stream");
         }
 
         // ── Delete POST — A3: guard hasPending ──────────────────

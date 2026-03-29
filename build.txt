@@ -1,0 +1,15 @@
+﻿  Identification des projets ├á restaurer...
+  Tous les projets sont ├á jour pour la restauration.
+C:\Projets\SmartGPON\Controllers\AssignmentsController.cs(266,9): error CS0106: Le modificateur 'public' 'n'est pas valide pour cet ├®l├®ment [C:\Projets\SmartGPON\SmartGPON.csproj]
+C:\Projets\SmartGPON\Controllers\AssignmentsController.cs(368,9): error CS0106: Le modificateur 'public' 'n'est pas valide pour cet ├®l├®ment [C:\Projets\SmartGPON\SmartGPON.csproj]
+C:\Projets\SmartGPON\Controllers\AssignmentsController.cs(413,2): error CS1513: } attendue [C:\Projets\SmartGPON\SmartGPON.csproj]
+
+├ëCHEC de la build.
+
+C:\Projets\SmartGPON\Controllers\AssignmentsController.cs(266,9): error CS0106: Le modificateur 'public' 'n'est pas valide pour cet ├®l├®ment [C:\Projets\SmartGPON\SmartGPON.csproj]
+C:\Projets\SmartGPON\Controllers\AssignmentsController.cs(368,9): error CS0106: Le modificateur 'public' 'n'est pas valide pour cet ├®l├®ment [C:\Projets\SmartGPON\SmartGPON.csproj]
+C:\Projets\SmartGPON\Controllers\AssignmentsController.cs(413,2): error CS1513: } attendue [C:\Projets\SmartGPON\SmartGPON.csproj]
+    0 Avertissement(s)
+    3 Erreur(s)
+
+Temps ├®coul├® 00:00:01.11

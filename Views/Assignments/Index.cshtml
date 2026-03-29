@@ -77,22 +77,38 @@
             </td>
             <td class="text-muted small">@(row.Specialite ?? "—")</td>
             <td>
-              @foreach (var p in row.ProjetsNoms)
+              @if (row.ProjetsNoms.Any())
               {
+                var p = row.ProjetsNoms.First();
                 <span class="badge bg-light text-dark border me-1 clickable-filter"
                       onclick="applyFilter('filter-projet', '@p')"
                       title="Filtrer par ce projet" style="cursor:pointer; font-size:0.78em">@p</span>
+                @if (row.ProjetsNoms.Count > 1)
+                {
+                  <span class="text-muted small" title="@string.Join(", ", row.ProjetsNoms.Skip(1))" style="font-size:0.75em; font-weight:600;">+ @(row.ProjetsNoms.Count - 1)</span>
+                }
               }
-              @if (!row.ProjetsNoms.Any()) { <span class="text-muted small">—</span> }
+              else
+              {
+                <span class="text-muted small">—</span>
+              }
             </td>
             <td>
-              @foreach (var z in row.ZonesNoms)
+              @if (row.ZonesNoms.Any())
               {
+                var z = row.ZonesNoms.First();
                 <span class="badge bg-light text-dark border me-1 clickable-filter"
                       onclick="applyFilter('filter-zone', '@z')"
                       title="Filtrer par cette zone" style="cursor:pointer; font-size:0.78em">@z</span>
+                @if (row.ZonesNoms.Count > 1)
+                {
+                  <span class="text-muted small" title="@string.Join(", ", row.ZonesNoms.Skip(1))" style="font-size:0.75em; font-weight:600;">+ @(row.ZonesNoms.Count - 1)</span>
+                }
               }
-              @if (!row.ZonesNoms.Any()) { <span class="text-muted small">—</span> }
+              else
+              {
+                <span class="text-muted small">—</span>
+              }
             </td>
             <td>
               <div class="d-flex gap-1">
@@ -192,16 +208,7 @@
     </select>
     <span class="text-danger small field-validation-valid" data-valmsg-for="ProjetId"></span>
   </div>
-  <div class="mb-3">
-    <label class="form-label fw-500">Type d'affectation <span class="text-danger">*</span></label>
-    <select name="AssignmentType" class="form-select" required>
-      <option value="">— Sélectionner —</option>
-      <option value="@((int)AssignmentType.ChefProjet)">Chef Projet</option>
-      <option value="@((int)AssignmentType.TechTerrain)">Tech Terrain</option>
-      <option value="@((int)AssignmentType.TechDessin)">Tech Dessin</option>
-    </select>
-    <span class="text-danger small field-validation-valid" data-valmsg-for="AssignmentType"></span>
-  </div>
+
   <div class="mb-3" id="zone-container">
     <label class="form-label fw-500">Zone <span class="text-muted small">(optionnel)</span></label>
     <select name="ZoneId" class="form-select" id="zone-select">
@@ -237,14 +244,16 @@ function openCreateModal() {
   document.getElementById('sg-modal-overlay').style.display = 'flex';
 }
 
-// ── Popup Affectations existantes (lecture seule + gestion) ─
+// ── Popup Affectations existantes (lecture seule + gestion + création) ─
 async function openUserAssignmentsPopup(userId) {
   document.getElementById('modal-title').innerHTML = '<i class="bi bi-link-45deg me-2"></i>Affectations';
-  document.getElementById('btn-modal-save').style.display = 'none';
+  document.getElementById('btn-modal-save').style.display = 'none'; // Utilise le bouton inline "[Ajouter]"
   var form = document.getElementById('sg-active-form');
   form.innerHTML = '<div class="text-center text-muted py-4"><i class="bi bi-arrow-repeat"></i> Chargement...</div>';
+  form.setAttribute('action', '@Url.Action("AssignmentCreateMany")');
+  
   var modalBox = document.querySelector('.gpon-modal');
-  if (modalBox) modalBox.style.maxWidth = '600px';
+  if (modalBox) modalBox.style.maxWidth = '700px';
   document.getElementById('sg-modal-overlay').style.display = 'flex';
 
   try {
@@ -253,35 +262,114 @@ async function openUserAssignmentsPopup(userId) {
     var d = await res.json();
 
     document.getElementById('modal-title').innerHTML =
-      '<i class="bi bi-link-45deg me-2"></i>' + d.fullName +
-      ' <span class="badge-status ms-2" style="font-size:0.7em">' + d.posteBadge + '</span>';
+      '<i class="bi bi-people me-2"></i>' + d.fullName +
+      ' <span class="badge-status ms-2" style="font-size:0.75em">' + d.posteBadge + '</span>';
 
-    var html = '';
-    if (d.specialite) {
-      html += '<div class="mb-3 text-muted small"><i class="bi bi-star me-1"></i>Spécialité : <strong>' + d.specialite + '</strong></div>';
+    var isTech = (d.posteType === 3 || d.posteType === 4); // TechTerrain ou TechDessin
+
+    var html = '<div style="border-bottom:1px solid #ddd; padding-bottom:15px; margin-bottom:15px;">';
+    html += '<h6 style="font-size:13px; color:#666; text-transform:uppercase; font-weight:700; margin-bottom:12px;">── Ajouter une affectation ──</h6>';
+    html += '<input type="hidden" name="UserId" value="' + userId + '" />';
+    
+    html += '<div class="row align-items-end g-2">';
+    html += '  <div class="col-12 col-md-5">';
+    html += '    <label class="form-label small fw-bold">Projet <span class="text-danger">*</span></label>';
+    html += '    <select name="ProjetId" class="form-select form-select-sm" required onchange="onProjetManyChanged(this, ' + isTech + ')">';
+    html += '      <option value="">— Choisir un projet —</option>';
+    @foreach(var p in Model.Projets) {
+      @Html.Raw("html += '<option value=\"" + p.Id + "\">" + p.Nom.Replace("'", "\\'") + "</option>';")
     }
+    html += '    </select>';
+    html += '  </div>';
+    
+    html += '  <div class="col-12 col-md-5" id="zones-many-container">';
+    if (isTech) {
+        html += '    <label class="form-label small fw-bold">Zones</label>';
+        html += '    <div class="text-muted small px-2 py-1" style="border:1px dashed #ccc;background:#f9f9f9;border-radius:4px" id="zones-many-list">— Choisir projet d\'abord —</div>';
+    } else {
+        html += '    <label class="form-label small fw-bold">Zones</label>';
+        html += '    <div class="text-muted small px-2 py-1" style="border:1px dashed #ccc;background:#f9f9f9;border-radius:4px">Chef : Projet complet via accès global</div>';
+    }
+    html += '  </div>';
+    
+    html += '  <div class="col-12 col-md-2 text-end">';
+    html += '    <button type="submit" class="btn btn-sm sg-btn-primary w-100">Ajouter</button>';
+    html += '  </div>';
+    html += '</div>';
+    html += '</div>';
+
+    html += '<h6 style="font-size:13px; color:#666; text-transform:uppercase; font-weight:700; margin-bottom:12px;">── Affectations existantes ──</h6>';
 
     if (d.assignments && d.assignments.length > 0) {
-      html += '<table class="sg-table"><thead><tr><th>Projet</th><th>Type</th><th>Zone</th><th></th></tr></thead><tbody>';
+      html += '<table class="sg-table" style="font-size:0.9em"><thead><tr><th>Projet</th><th>Zone</th><th style="width:50px"></th></tr></thead><tbody>';
       d.assignments.forEach(function(a) {
         html += '<tr>' +
-          '<td>' + a.projetNom + '</td>' +
-          '<td><span class="badge bg-secondary">' + a.assignmentType + '</span></td>' +
-          '<td class="text-muted small">' + (a.zoneNom || '—') + '</td>' +
-          '<td>';
+          '<td><span class="fw-500">' + a.projetNom + '</span></td>' +
+          '<td class="text-muted">' + (a.zoneNom || '— (tout)') + '</td>' +
+          '<td class="text-end">';
         @if (Model.IsSuperviseur || Model.IsChef) {
-          @Html.Raw("html += '<button class=\"btn sg-btn sg-btn-danger btn-sm\" onclick=\"deleteAssignment(' + a.id + ')\" title=\"Supprimer\"><i class=\"bi bi-trash\"></i></button>';");
+          @Html.Raw("html += '<button type=\"button\" class=\"btn sg-btn sg-btn-danger btn-sm px-2 py-1\" onclick=\"deleteAssignment(' + a.id + ')\" title=\"Supprimer\"><i class=\"bi bi-trash\"></i></button>';");
         }
         html += '</td></tr>';
       });
       html += '</tbody></table>';
     } else {
-      html += '<div class="text-muted text-center py-3">Aucune affectation active.</div>';
+      html += '<div class="text-muted text-center py-3" style="background:#fafafa;border-radius:4px;">Aucune affectation.</div>';
     }
     form.innerHTML = html;
   } catch(err) {
-    form.innerHTML = '<div class="text-danger">Erreur de chargement.</div>';
+    form.innerHTML = '<div class="text-danger p-3">Erreur de chargement.</div>';
   }
+}
+
+function onProjetManyChanged(sel, isTech) {
+  var projetId = parseInt(sel.value);
+  if (!isTech) return; // Les chefs n'ont pas de sélection de zone
+
+  var listContainer = document.getElementById('zones-many-list');
+  if (!listContainer) return;
+
+  if (!projetId) {
+      listContainer.innerHTML = '— Choisir projet d\'abord —';
+      return;
+  }
+
+  var filteredZones = zonesData.filter(function(z) { return z.projetId === projetId; });
+  if (filteredZones.length === 0) {
+      listContainer.innerHTML = '<em class="text-muted">Aucune zone dans ce projet.</em>';
+      return;
+  }
+
+  var html = '<div style="max-height:120px; overflow-y:auto; font-size:13px;">';
+  
+  if (filteredZones.length > 1) {
+      html += '<div class="form-check mb-1 border-bottom pb-1">';
+      html += '  <input class="form-check-input" type="checkbox" name="IsAllZones" value="true" id="chk-all-zones" onchange="toggleAllZones(this)">';
+      html += '  <label class="form-check-label fw-bold text-dark" for="chk-all-zones">Toutes les zones</label>';
+      html += '</div>';
+  }
+
+  filteredZones.forEach(function(z) {
+      html += '<div class="form-check mb-1">';
+      html += '  <input class="form-check-input zone-specific-chk" type="checkbox" name="ZoneIds" value="' + z.id + '" id="zchk-' + z.id + '">';
+      html += '  <label class="form-check-label text-truncate" style="max-width:140px;" for="zchk-' + z.id + '" title="' + z.nom + '">' + z.nom + '</label>';
+      html += '</div>';
+  });
+  
+  html += '</div>';
+  listContainer.innerHTML = html;
+}
+
+function toggleAllZones(chk) {
+    var specificChkBoxes = document.querySelectorAll('.zone-specific-chk');
+    specificChkBoxes.forEach(function(box) {
+        if (chk.checked) {
+            box.checked = false;
+            box.disabled = true;
+        } else {
+            box.disabled = false;
+        }
+    });
 }
 
 // ── Popup Détails Profil (depuis UsersController) ─────────

@@ -252,23 +252,29 @@ namespace SmartGPON.Web.Controllers
         private async Task<bool> CanUploadHelper(int projetId)
         {
             if (IsSuperviseur) return true;
-            return await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId && a.ProjetId == projetId && a.IsActive &&
-                (a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.ChefProjet ||
-                 a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.TechDessin));
+            return await (from a in Db.UserProjectAssignments
+                          join u in Db.Users on a.UserId equals u.Id
+                          where a.UserId == CurrentUserId && a.ProjetId == projetId && a.IsActive &&
+                                (u.PosteType == SmartGPON.Core.Enums.PosteType.ChefProjet ||
+                                 u.PosteType == SmartGPON.Core.Enums.PosteType.TechDessin)
+                          select a).AnyAsync();
         }
         private async Task<bool> CanDeleteDirectHelper(int projetId)
         {
             if (IsSuperviseur) return true;
-            return await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId && a.ProjetId == projetId && a.IsActive &&
-                a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.ChefProjet);
+            return await (from a in Db.UserProjectAssignments
+                          join u in Db.Users on a.UserId equals u.Id
+                          where a.UserId == CurrentUserId && a.ProjetId == projetId && a.IsActive &&
+                                u.PosteType == SmartGPON.Core.Enums.PosteType.ChefProjet
+                          select a).AnyAsync();
         }
         private async Task<bool> CanRequestDeleteHelper(int projetId)
         {
-            return await Db.UserProjectAssignments.AnyAsync(a =>
-                a.UserId == CurrentUserId && a.ProjetId == projetId && a.IsActive &&
-                a.AssignmentType == SmartGPON.Core.Enums.AssignmentType.TechDessin);
+            return await (from a in Db.UserProjectAssignments
+                          join u in Db.Users on a.UserId equals u.Id
+                          where a.UserId == CurrentUserId && a.ProjetId == projetId && a.IsActive &&
+                                u.PosteType == SmartGPON.Core.Enums.PosteType.TechDessin
+                          select a).AnyAsync();
         }
         private async Task<bool> CanReviewHelper(int projetId)
         {

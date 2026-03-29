@@ -3,13 +3,6 @@
 // ============================================================
 namespace SmartGPON.Core.Enums
 {
-    /// <summary>Project-level assignment type (NOT an Identity role).</summary>
-    public enum AssignmentType : byte
-    {
-        ChefProjet = 1,
-        TechTerrain = 2,
-        TechDessin = 3
-    }
 
     public enum PosteType : byte
     {
@@ -101,7 +94,7 @@ namespace SmartGPON.Core.Enums
         Termine = 2
     }
 
-    /// <summary>ASP.NET Identity roles (AspNetRoles table). Distinct from AssignmentType.</summary>
+    /// <summary>ASP.NET Identity roles (AspNetRoles table).</summary>
     public static class UserRoles
     {
         public const string Superviseur = "Superviseur";
