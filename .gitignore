@@ -29,6 +29,9 @@ Thumbs.db
 *.temp
 .cache/
 
+# Sensitive files — API keys & config
+appsettings.json
+
 # Sensitive files (auto-detected)
 build.log
 build_errors.txt
