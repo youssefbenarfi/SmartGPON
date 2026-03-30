@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SmartGPON")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5761f7200f5b965a1c32be563ae7811a73f4778f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7468e0738c912689522de83354db303270fefcd8")]
 [assembly: System.Reflection.AssemblyProductAttribute("SmartGPON")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SmartGPON")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

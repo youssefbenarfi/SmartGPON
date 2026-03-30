@@ -10,7 +10,7 @@
     var canDelete = User.IsInRole("Superviseur") || User.IsInRole("ChefProjet") || User.IsInRole("TechDessin");
 }
 
-<link rel="stylesheet" href="~/css/gpon-fileui.css" />
+<link rel="stylesheet" href="~/css/gpon-fileui.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/gpon-todo.css" />
 
 <div class="page-header">
@@ -115,7 +115,7 @@
 @section Scripts {
 <link rel="stylesheet" href="~/css/gpon-modal.css" />
 <link rel="stylesheet" href="~/css/gpon-fileui.css" />
-<script src="~/js/gpon-fileui.js"></script>
+<script src="~/js/gpon-fileui.js" asp-append-version="true"></script>
 <script>
 const srch = document.getElementById('srch');
 const filt = document.getElementById('filt');

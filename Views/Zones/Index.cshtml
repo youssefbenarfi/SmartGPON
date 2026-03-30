@@ -1,8 +1,13 @@
 @model List<SmartGPON.Web.ViewModels.ZoneDisplayVM>
 @using SmartGPON.Helpers
-@{ ViewData["Title"] = "Zones"; }
+@{ 
+    ViewData["Title"] = "Zones"; 
+    var currentSessionGuid = Guid.NewGuid().ToString();
+    var canUpload = !User.IsInRole("Visiteur") && !User.IsInRole("TechTerrain");
+    var canDelete = User.IsInRole("Superviseur") || User.IsInRole("ChefProjet") || User.IsInRole("TechDessin");
+}
 <link rel="stylesheet" href="~/css/gpon-todo.css" />
-<link rel="stylesheet" href="~/css/gpon-fileui.css" />
+<link rel="stylesheet" href="~/css/gpon-fileui.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/gpon-modal.css" />
 
 <div class="page-header">
@@ -101,83 +106,139 @@
 </div>
 
 <!-- ModalWrapper -->
-<div id="sg-modal-overlay" class="gpon-overlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
-  <div class="gpon-modal" style="background:#fff;border-radius:8px;width:100%;max-width:500px;box-shadow:0 10px 30px rgba(0,0,0,0.2);display:flex;flex-direction:column;max-height:90vh;">
-    <div class="modal-header" style="padding:16px 20px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
-      <h5 id="modal-title" class="m-0 fw-600" style="color:var(--color-navy)"></h5>
-      <button type="button" class="btn-close" onclick="closeModal()" aria-label="Close"></button>
+<div class="gpon-overlay" id="sg-modal-overlay" style="display:none" onclick="closeModal()">
+  <div class="gpon-modal" onclick="event.stopPropagation()" style="max-width:860px; border-radius:12px;">
+    <div class="gpon-modal-header d-flex justify-content-between align-items-center mb-0 pb-3 border-bottom">
+       <h5 class="h5 mb-0" id="modal-title"><i class="bi bi-geo-alt me-2"></i>Nouvelle zone</h5>
+       <a href="javascript:void(0)" class="btn-close-modal text-muted text-decoration-none fs-4" onclick="closeModal()">✕</a>
     </div>
-    <div class="modal-body" style="padding:20px;overflow-y:auto;">
-      <form id="sg-active-form" method="post"></form>
-    </div>
-    <div class="modal-footer" style="padding:16px 20px;border-top:1px solid #eee;display:flex;justify-content:flex-end;gap:10px;">
-      <button type="button" class="btn sg-btn sg-btn-outline" onclick="closeModal()">Annuler</button>
-      <button type="submit" form="sg-active-form" class="btn sg-btn sg-btn-primary">Enregistrer</button>
+    <div class="gpon-modal-body p-4 pt-3">
+       <form id="sg-active-form" method="post">
+       </form>
+       <div class="d-flex justify-content-between mt-4">
+          <button type="button" class="btn btn-link text-muted text-decoration-none px-0" onclick="closeModal()">Annuler</button>
+          <button type="submit" form="sg-active-form" class="btn sg-btn sg-btn-primary"><i class="bi bi-check2 me-1"></i>Enregistrer</button>
+       </div>
     </div>
   </div>
 </div>
 
 <template id="template-create-zone">
+  <input type="hidden" name="sessionGuid" value="@currentSessionGuid" />
   @Html.AntiForgeryToken()
-  <div class="mb-3">
-    <label class="form-label fw-500">Nom de la zone <span class="text-danger">*</span></label>
-    <input type="text" name="Nom" class="form-control" required />
-    <span class="text-danger small field-validation-valid" data-valmsg-for="Nom"></span>
-  </div>
-  <div class="mb-3">
-    <label class="form-label fw-500">Projet parent <span class="text-danger">*</span></label>
-    <select name="ProjetId" class="form-select" required>
-      <option value="">— Sélectionner un projet —</option>
-      @if(ViewBag.Projets != null) { foreach(var p in ViewBag.Projets) { <option value="@p.Id">@p.Nom</option> } }
-    </select>
-    <span class="text-danger small field-validation-valid" data-valmsg-for="ProjetId"></span>
-  </div>
   <div class="row g-3">
-    <div class="col-6">
-      <label class="form-label fw-500">Latitude</label>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Nom de la zone <span class="text-danger">*</span></label>
+      <input type="text" name="Nom" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Nom"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Projet parent <span class="text-danger">*</span></label>
+      <select name="ProjetId" class="form-select" required>
+        <option value="">— Sélectionner un projet —</option>
+        @if(ViewBag.Projets != null) { foreach(var p in ViewBag.Projets) { <option value="@p.Id">@p.Nom</option> } }
+      </select>
+      <span class="text-danger small field-validation-valid" data-valmsg-for="ProjetId"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Latitude</label>
       <input type="number" name="Latitude" step="0.0001" class="form-control" />
       <span class="text-danger small field-validation-valid" data-valmsg-for="Latitude"></span>
     </div>
-    <div class="col-6">
-      <label class="form-label fw-500">Longitude</label>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Longitude</label>
       <input type="number" name="Longitude" step="0.0001" class="form-control" />
       <span class="text-danger small field-validation-valid" data-valmsg-for="Longitude"></span>
     </div>
+  @if (canUpload)
+  {
+    <div class="col-12 mt-4 pt-2 border-top">
+      <label class="form-label text-muted small mb-2">
+        <i class="bi bi-paperclip me-1"></i>Fichiers (optionnel)
+      </label>
+      <div id="create-file-zone-tpl"
+           data-upload-temp-url="@Url.Action("UploadTemp","Resources")"
+           data-delete-temp-url="@Url.Action("DeleteTemp","Resources")"
+           data-session-guid="@currentSessionGuid">
+        <div class="sg-file-zone" tabindex="0" role="button" aria-label="Zone de dépôt de fichiers">
+          <i class="bi bi-cloud-upload"></i>
+          Glisser-déposer ou cliquer pour ajouter des fichiers
+          <br><small class="text-muted">Max 50 MB · extensions autorisées</small>
+        </div>
+        <input type="file" class="d-none" multiple />
+        <div class="sg-file-list mt-2"></div>
+      </div>
+    </div>
+  }
   </div>
 </template>
 
 <template id="template-edit-zone">
   @Html.AntiForgeryToken()
   <input type="hidden" name="Id" />
-  <div class="mb-3">
-    <label class="form-label fw-500">Nom de la zone <span class="text-danger">*</span></label>
-    <input type="text" name="Nom" class="form-control" required />
-    <span class="text-danger small field-validation-valid" data-valmsg-for="Nom"></span>
-  </div>
-  <div class="mb-3">
-    <label class="form-label fw-500">Projet parent <span class="text-danger">*</span></label>
-    <select name="ProjetId" class="form-select" required>
-      <option value="">— Sélectionner un projet —</option>
-      @if(ViewBag.Projets != null) { foreach(var p in ViewBag.Projets) { <option value="@p.Id">@p.Nom</option> } }
-    </select>
-    <span class="text-danger small field-validation-valid" data-valmsg-for="ProjetId"></span>
-  </div>
   <div class="row g-3">
-    <div class="col-6">
-      <label class="form-label fw-500">Latitude</label>
+    <div class="col-12">
+      <label class="form-label text-muted small mb-1">Nom de la zone <span class="text-danger">*</span></label>
+      <input type="text" name="Nom" id="edit-nom" class="form-control" required />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="Nom"></span>
+    </div>
+    <div class="col-12">
+      <label class="form-label text-muted small mb-1">Projet parent <span class="text-danger">*</span></label>
+      <div style="position:relative;" id="projet-wrapper">
+        @if (User.IsInRole("Superviseur"))
+        {
+          <div class="sg-unlock-overlay" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; cursor:pointer;" title="Triple-clic pour déverrouiller (Superviseur)"></div>
+        }
+        <select class="form-select" id="edit-projet-id" disabled required>
+          <option value="">— Sélectionner un projet —</option>
+          @if(ViewBag.Projets != null) { foreach(var p in ViewBag.Projets) { <option value="@p.Id">@p.Nom</option> } }
+        </select>
+      </div>
+      <input type="hidden" name="ProjetId" id="edit-hidden-projet-id" value="" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="ProjetId"></span>
+      <div id="unlock-warning-projet" class="alert alert-warning py-1 px-2 mt-2 mb-0 small d-none" style="border-radius: 4px;">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i> Attention : Transférer une zone est une action critique.
+      </div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Latitude</label>
       <input type="number" name="Latitude" step="0.0001" class="form-control" />
       <span class="text-danger small field-validation-valid" data-valmsg-for="Latitude"></span>
     </div>
-    <div class="col-6">
-      <label class="form-label fw-500">Longitude</label>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">Longitude</label>
       <input type="number" name="Longitude" step="0.0001" class="form-control" />
       <span class="text-danger small field-validation-valid" data-valmsg-for="Longitude"></span>
+    </div>
+  <div class="col-12 mt-4 pt-2 border-top">
+    <label class="form-label text-muted small mb-2">
+      <i class="bi bi-paperclip me-1"></i>Fichiers (optionnel)
+    </label>
+    <div id="edit-file-zone-tpl"
+         data-upload-url="@Url.Action("UploadAjax","Resources")"
+         data-delete-url="@Url.Action("DeleteAjax","Resources")"
+         data-getfiles-url="@Url.Action("GetFiles","Resources")"
+         data-projet-id=""
+         data-zone-id=""
+         data-can-upload="@canUpload.ToString().ToLower()"
+         data-can-delete="@canDelete.ToString().ToLower()">
+      @if (canUpload)
+      {
+        <div class="sg-file-zone" id="edit-upload-trigger" tabindex="0" role="button" aria-label="Zone de dépôt de fichiers">
+          <i class="bi bi-cloud-upload"></i>
+          Glisser-déposer ou cliquer pour ajouter des fichiers
+          <br><small class="text-muted">Max 50 MB · extensions autorisées</small>
+        </div>
+        <input type="file" id="edit-file-input" class="d-none" multiple />
+      }
+      <div class="sg-file-list mt-3" id="edit-file-list-tpl"></div>
+    </div>
     </div>
   </div>
 </template>
 
 @section Scripts {
-<script src="~/js/gpon-fileui.js"></script>
+<script src="~/js/gpon-fileui.js" asp-append-version="true"></script>
 <script>
 function closeModal() {
   document.getElementById('sg-modal-overlay').style.display = 'none';
@@ -193,6 +254,12 @@ function openCreateModal() {
   const pid = new URLSearchParams(window.location.search).get('projetId');
   if(pid) form.querySelector('[name="ProjetId"]').value = pid;
 
+  const fileZone = form.querySelector('#create-file-zone-tpl');
+  if (fileZone) {
+      fileZone.id = 'create-file-zone';
+      initFileZone('create-file-zone', 'temp');
+  }
+
   document.getElementById('sg-modal-overlay').style.display = 'flex';
 }
 
@@ -203,12 +270,73 @@ function openEditModal(btn) {
   
   form.querySelector('[name="Id"]').value = btn.dataset.id;
   form.querySelector('[name="Nom"]').value = btn.dataset.nom;
-  form.querySelector('[name="ProjetId"]').value = btn.dataset.projetid;
+  
+  const hProj = form.querySelector('#edit-hidden-projet-id');
+  if (hProj) hProj.value = btn.dataset.projetid;
+  
+  const selProj = form.querySelector('#edit-projet-id');
+  if (selProj) {
+      selProj.value = btn.dataset.projetid;
+      // Setup Triple Click Logic
+      const overlayProj = form.querySelector('.sg-unlock-overlay');
+      const warnProj = form.querySelector('#unlock-warning-projet');
+      if (overlayProj) {
+          overlayProj.addEventListener('click', function(e) {
+              if (e.detail === 3) {
+                  overlayProj.remove();
+                  selProj.removeAttribute('disabled');
+                  if(warnProj) warnProj.classList.remove('d-none');
+                  selProj.addEventListener('change', function() {
+                      if (hProj) hProj.value = this.value;
+                  });
+              }
+          });
+      }
+  }
+
   form.querySelector('[name="Latitude"]').value = btn.dataset.lat || '';
   form.querySelector('[name="Longitude"]').value = btn.dataset.lng || '';
   
   document.getElementById('modal-title').innerHTML = '<i class="bi bi-pencil me-2"></i>Modifier zone';
   document.getElementById('sg-modal-overlay').style.display = 'flex';
+
+  // Ajax Files Loading
+  const editZone = form.querySelector('#edit-file-zone-tpl');
+  if (editZone) {
+      editZone.id = 'edit-file-zone';
+      editZone.dataset.projetId = btn.dataset.projetid;
+      editZone.dataset.zoneId = btn.dataset.id;
+      
+      const list = form.querySelector('#edit-file-list-tpl');
+      if (list) list.id = 'edit-file-list';
+      
+      const suUrls = {
+          upload:       '@Url.Action("UploadAjax","Resources")',
+          delete_:      '@Url.Action("DeleteAjax","Resources")',
+          getFiles:     '@Url.Action("GetFiles","Resources")',
+          downloadBase: '@Url.Action("Download","Resources")',
+          viewBase:     '@Url.Action("ViewFile","Resources")'
+      };
+      
+      loadFileList(btn.dataset.projetid, btn.dataset.id, 'edit-file-list', suUrls, true, @canDelete.ToString().ToLower());
+      
+      const uploadTrigger = form.querySelector('#edit-upload-trigger');
+      const fileInput = form.querySelector('#edit-file-input');
+      if(uploadTrigger && fileInput) {
+          uploadTrigger.addEventListener('click', () => fileInput.click());
+          fileInput.addEventListener('change', async function() {
+              for (const file of Array.from(this.files)) {
+                  const r = await uploadFileAjax(btn.dataset.projetid, btn.dataset.id, file, suUrls);
+                  if (r.success) {
+                      loadFileList(btn.dataset.projetid, btn.dataset.id, 'edit-file-list', suUrls, true, @canDelete.ToString().ToLower());
+                  } else {
+                      alert(r.error || 'Erreur upload.');
+                  }
+              }
+              this.value = '';
+          });
+      }
+  }
 }
 
 function clearValidation(form) {

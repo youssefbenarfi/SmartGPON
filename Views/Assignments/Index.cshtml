@@ -246,12 +246,17 @@ function openCreateModal() {
 
 // ── Popup Affectations existantes (lecture seule + gestion + création) ─
 async function openUserAssignmentsPopup(userId) {
-  document.getElementById('modal-title').innerHTML = '<i class="bi bi-link-45deg me-2"></i>Affectations';
-  document.getElementById('btn-modal-save').style.display = 'none'; // Utilise le bouton inline "[Ajouter]"
+  document.getElementById('modal-title').innerHTML =
+    '<i class="bi bi-link-45deg me-2"></i>Gérer les affectations';
+  document.getElementById('btn-modal-save').style.display = 'none';
+
   var form = document.getElementById('sg-active-form');
-  form.innerHTML = '<div class="text-center text-muted py-4"><i class="bi bi-arrow-repeat"></i> Chargement...</div>';
+  form.innerHTML = `
+    <div class="text-center text-muted py-5">
+      <span class="spinner-border spinner-border-sm me-2" role="status"></span>Chargement...
+    </div>`;
   form.setAttribute('action', '@Url.Action("AssignmentCreateMany")');
-  
+
   var modalBox = document.querySelector('.gpon-modal');
   if (modalBox) modalBox.style.maxWidth = '700px';
   document.getElementById('sg-modal-overlay').style.display = 'flex';
@@ -261,64 +266,173 @@ async function openUserAssignmentsPopup(userId) {
     if (!res.ok) throw new Error();
     var d = await res.json();
 
-    document.getElementById('modal-title').innerHTML =
-      '<i class="bi bi-people me-2"></i>' + d.fullName +
-      ' <span class="badge-status ms-2" style="font-size:0.75em">' + d.posteBadge + '</span>';
+    var isTech = (d.posteType === 2 || d.posteType === 3);
 
-    var isTech = (d.posteType === 3 || d.posteType === 4); // TechTerrain ou TechDessin
+    var posteCssMap = { 0: 'status-online', 1: 'status-warning', 2: 'status-info', 3: 'status-info', 4: 'status-offline' };
+    var posteCss = posteCssMap[d.posteType] || '';
 
-    var html = '<div style="border-bottom:1px solid #ddd; padding-bottom:15px; margin-bottom:15px;">';
-    html += '<h6 style="font-size:13px; color:#666; text-transform:uppercase; font-weight:700; margin-bottom:12px;">── Ajouter une affectation ──</h6>';
-    html += '<input type="hidden" name="UserId" value="' + userId + '" />';
-    
-    html += '<div class="row align-items-end g-2">';
-    html += '  <div class="col-12 col-md-5">';
-    html += '    <label class="form-label small fw-bold">Projet <span class="text-danger">*</span></label>';
-    html += '    <select name="ProjetId" class="form-select form-select-sm" required onchange="onProjetManyChanged(this, ' + isTech + ')">';
-    html += '      <option value="">— Choisir un projet —</option>';
-    @foreach(var p in Model.Projets) {
-      @Html.Raw("html += '<option value=\"" + p.Id + "\">" + p.Nom.Replace("'", "\\'") + "</option>';")
-    }
-    html += '    </select>';
-    html += '  </div>';
-    
-    html += '  <div class="col-12 col-md-5" id="zones-many-container">';
-    if (isTech) {
-        html += '    <label class="form-label small fw-bold">Zones</label>';
-        html += '    <div class="text-muted small px-2 py-1" style="border:1px dashed #ccc;background:#f9f9f9;border-radius:4px" id="zones-many-list">— Choisir projet d\'abord —</div>';
-    } else {
-        html += '    <label class="form-label small fw-bold">Zones</label>';
-        html += '    <div class="text-muted small px-2 py-1" style="border:1px dashed #ccc;background:#f9f9f9;border-radius:4px">Chef : Projet complet via accès global</div>';
-    }
-    html += '  </div>';
-    
-    html += '  <div class="col-12 col-md-2 text-end">';
-    html += '    <button type="submit" class="btn btn-sm sg-btn-primary w-100">Ajouter</button>';
-    html += '  </div>';
-    html += '</div>';
-    html += '</div>';
+    document.getElementById('modal-title').innerHTML = `
+      <i class="bi bi-link-45deg me-2"></i>Gérer les affectations de ${d.fullName}
+      <span class="badge-status ${posteCss} ms-2" style="font-size:0.73em;vertical-align:middle;">${d.posteBadge}</span>`;
 
-    html += '<h6 style="font-size:13px; color:#666; text-transform:uppercase; font-weight:700; margin-bottom:12px;">── Affectations existantes ──</h6>';
+    // ── Section Ajouter une affectation ──────────────────────
+    var zonesHtml = isTech
+      ? `<div class="text-muted small px-2 py-2"
+              style="border:1px dashed var(--color-border);background:var(--color-steel-light);border-radius:6px;min-height:36px;"
+              id="zones-many-list">— Choisir un projet d'abord —</div>`
+      : `<div class="small px-2 py-2 text-muted"
+              style="border:1px dashed var(--color-border);background:var(--color-steel-light);border-radius:6px;">
+           <i class="bi bi-check-circle text-success me-1"></i>Chef : accès global au projet complet
+         </div>`;
+
+    var addSectionHtml = `
+      <div style="background:var(--color-steel-light);border:1px solid var(--color-border);border-radius:10px;padding:16px 18px 14px;margin-bottom:20px;">
+        <input type="hidden" name="UserId" value="${userId}" />
+
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-md-5">
+            <label class="form-label small fw-500 text-muted mb-1">Projet <span class="text-danger">*</span></label>
+            <select name="ProjetId" class="form-select form-select-sm" required onchange="onProjetManyChanged(this, ${isTech})">
+              <option value="">— Choisir un projet —</option>
+              @foreach(var p in Model.Projets) {
+                @Html.Raw($"<option value=\"{p.Id}\">{p.Nom.Replace("'", "\\'")}</option>")
+              }
+            </select>
+          </div>
+
+          <div class="col-12 col-md-5" id="zones-many-container">
+            <label class="form-label small fw-500 text-muted mb-1">Zone(s)</label>
+            ${zonesHtml}
+          </div>
+
+          <div class="col-12 col-md-2">
+            <button type="submit" class="btn sg-btn sg-btn-primary btn-sm w-100">
+              <i class="bi bi-plus-lg me-1"></i>Ajouter
+            </button>
+          </div>
+        </div>
+      </div>`;
+
+    // ── Section Affectations existantes ──────────────────────
+    var existingSectionHtml = '';
 
     if (d.assignments && d.assignments.length > 0) {
-      html += '<table class="sg-table" style="font-size:0.9em"><thead><tr><th>Projet</th><th>Zone</th><th style="width:50px"></th></tr></thead><tbody>';
+      var grouped = {};
       d.assignments.forEach(function(a) {
-        html += '<tr>' +
-          '<td><span class="fw-500">' + a.projetNom + '</span></td>' +
-          '<td class="text-muted">' + (a.zoneNom || '— (tout)') + '</td>' +
-          '<td class="text-end">';
-        @if (Model.IsSuperviseur || Model.IsChef) {
-          @Html.Raw("html += '<button type=\"button\" class=\"btn sg-btn sg-btn-danger btn-sm px-2 py-1\" onclick=\"deleteAssignment(' + a.id + ')\" title=\"Supprimer\"><i class=\"bi bi-trash\"></i></button>';");
-        }
-        html += '</td></tr>';
+        if (!grouped[a.projetId]) grouped[a.projetId] = { nom: a.projetNom, statut: a.projetStatut, zones: [] };
+        grouped[a.projetId].zones.push(a);
       });
-      html += '</tbody></table>';
+      var projects = Object.values(grouped);
+
+      var statutConfig = [
+        { cls: '#10b981', bg: '#ecfdf5', label: 'En cours',  icon: 'bi-play-circle-fill' },
+        { cls: '#1e3a8a', bg: '#eff6ff', label: 'Terminé',   icon: 'bi-check-circle-fill' },
+        { cls: '#f59e0b', bg: '#fffbeb', label: 'Suspendu',  icon: 'bi-pause-circle-fill' },
+      ];
+
+      var carouselNav = '';
+      if (projects.length > 1) {
+        carouselNav = `
+          <div class="d-flex align-items-center justify-content-center gap-2 mb-3">
+            <button type="button"
+              id="sg-carousel-prev"
+              onclick="handleCarouselMove(-1)"
+              disabled
+              style="width:30px;height:30px;border-radius:50%;border:1px solid var(--color-border);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s;"
+              onmouseover="this.style.background='var(--color-steel-light)'" onmouseout="this.style.background='#fff'">
+              <i class="bi bi-chevron-left" style="font-size:0.75em;color:var(--color-steel);"></i>
+            </button>
+            <span id="sg-carousel-counter"
+              style="font-size:0.78rem;font-weight:600;color:var(--color-steel);background:var(--color-steel-light);border:1px solid var(--color-border);padding:3px 12px;border-radius:20px;min-width:60px;text-align:center;">
+              1 / ${projects.length}
+            </span>
+            <button type="button"
+              id="sg-carousel-next"
+              onclick="handleCarouselMove(1)"
+              style="width:30px;height:30px;border-radius:50%;border:1px solid var(--color-border);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s;"
+              onmouseover="this.style.background='var(--color-steel-light)'" onmouseout="this.style.background='#fff'">
+              <i class="bi bi-chevron-right" style="font-size:0.75em;color:var(--color-steel);"></i>
+            </button>
+          </div>`;
+      } else {
+        carouselNav = `
+          <div class="d-flex justify-content-center mb-3">
+            <span style="font-size:0.78rem;font-weight:600;color:var(--color-steel);background:var(--color-steel-light);border:1px solid var(--color-border);padding:3px 12px;border-radius:20px;">
+              1 / 1
+            </span>
+          </div>`;
+      }
+
+      var carouselItems = projects.map(function(p, i) {
+        var sc = statutConfig[p.statut] || statutConfig[0];
+        var display = i === 0 ? 'block' : 'none';
+
+        var zoneRows = p.zones.map(function(a) {
+          var deleteBtn = @if (Model.IsSuperviseur || Model.IsChef) {
+            @Html.Raw("`<button type=\"button\" onclick=\"deleteAssignment(${a.id})\" title=\"Supprimer\" style=\"width:28px;height:28px;border:none;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--color-status-offline);cursor:pointer;transition:background 0.15s;\" onmouseover=\"this.style.background='#fef2f2'\" onmouseout=\"this.style.background='transparent'\"><i class=\\\"bi bi-trash3\\\" style=\\\"font-size:0.85em;\\\"></i></button>`")
+          } else {
+            @Html.Raw("''")
+          };
+
+          return `
+            <tr style="border-bottom:1px solid var(--color-border);">
+              <td style="padding:9px 10px;vertical-align:middle;">
+                <i class="bi bi-geo-alt me-2" style="color:var(--color-steel);"></i>
+                <span style="font-size:0.88rem;color:var(--color-text-main);">${a.zoneNom || '<em style="color:var(--color-text-muted);">Membres globaux du projet</em>'}</span>
+              </td>
+              <td style="padding:9px 10px;vertical-align:middle;text-align:right;width:40px;">
+                ${deleteBtn}
+              </td>
+            </tr>`;
+        }).join('');
+
+        return `
+          <div class="sg-carousel-item" id="sg-carousel-item-${i}" style="display:${display};">
+            <div style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.05);">
+              <div style="background:${sc.bg};border-bottom:1px solid var(--color-border);padding:10px 14px;display:flex;align-items:center;gap:10px;">
+                <i class="bi ${sc.icon}" style="color:${sc.cls};font-size:1.1em;"></i>
+                <span class="fw-600" style="font-size:0.92rem;color:var(--color-text-main);flex:1;">${p.nom}</span>
+                <span style="font-size:0.72rem;font-weight:600;color:${sc.cls};background:#fff;border:1px solid ${sc.cls}33;padding:2px 8px;border-radius:20px;">${sc.label}</span>
+              </div>
+              <table style="width:100%;border-collapse:collapse;">
+                <tbody>
+                  ${zoneRows}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }).join('');
+
+      existingSectionHtml = `
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-3">
+            <span style="width:28px;height:28px;background:var(--color-steel-light);border:1px solid var(--color-border);border-radius:6px;display:flex;align-items:center;justify-content:center;">
+              <i class="bi bi-layers" style="color:var(--color-steel);font-size:0.85em;"></i>
+            </span>
+            <span class="fw-600" style="color:var(--color-text-main);font-size:0.9rem;">Affectations existantes</span>
+            <span style="margin-left:auto;font-size:0.75rem;font-weight:600;color:var(--color-steel);background:var(--color-steel-light);border:1px solid var(--color-border);padding:2px 8px;border-radius:20px;">${projects.length} projet${projects.length > 1 ? 's' : ''}</span>
+          </div>
+          <div id="sg-carousel-container" data-current="0" data-total="${projects.length}">
+            ${carouselNav}
+            ${carouselItems}
+          </div>
+        </div>`;
     } else {
-      html += '<div class="text-muted text-center py-3" style="background:#fafafa;border-radius:4px;">Aucune affectation.</div>';
+      existingSectionHtml = `
+        <div class="text-center py-4" style="background:var(--color-steel-light);border:1px dashed var(--color-border);border-radius:10px;color:var(--color-text-muted);">
+          <i class="bi bi-inbox" style="font-size:1.6em;display:block;margin-bottom:6px;opacity:0.5;"></i>
+          <span style="font-size:0.88rem;">Aucune affectation pour le moment.</span>
+        </div>`;
     }
-    form.innerHTML = html;
+
+    form.innerHTML = addSectionHtml + existingSectionHtml;
+
   } catch(err) {
-    form.innerHTML = '<div class="text-danger p-3">Erreur de chargement.</div>';
+    form.innerHTML = `
+      <div class="d-flex align-items-center gap-2 p-3" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#dc2626;">
+        <i class="bi bi-exclamation-circle-fill"></i>
+        <span class="small">Erreur de chargement. Veuillez réessayer.</span>
+      </div>`;
   }
 }
 
@@ -379,26 +493,167 @@ function closeDetailsPopup() {
 
 async function openDetailsPopup(userId) {
   document.getElementById('details-popup').style.display = 'flex';
-  document.getElementById('details-content').innerHTML = '<div class="text-center text-muted">Chargement...</div>';
+  document.getElementById('details-content').innerHTML = `
+    <div class="text-center text-muted py-5">
+      <span class="spinner-border spinner-border-sm me-2" role="status"></span>Chargement...
+    </div>`;
+
   try {
     var res = await fetch('@Url.Action("UserDetails", "Users")' + '?id=' + encodeURIComponent(userId));
     if (!res.ok) throw new Error();
     var d = await res.json();
-    var posteBadges = { 0:'Admin', 1:'Chef', 2:'T.Terrain', 3:'T.Dessin', 4:'Lec' };
-    var posteCss = { 0:'status-online', 1:'status-warning', 2:'status-info', 3:'status-info', 4:'status-offline' };
-    document.getElementById('details-content').innerHTML =
-      '<div class="d-flex align-items-center gap-3 mb-3">' +
-        '<div style="width:56px;height:56px;background:var(--color-telecom-blue);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:bold;">' + d.fullName.substring(0,2).toUpperCase() + '</div>' +
-        '<div><div class="fw-600 fs-5">' + d.fullName + '</div><div class="text-muted small">' + d.email + '</div>' +
-        '<div class="mt-1"><span class="badge-status ' + (posteCss[d.posteType]||'') + '">' + (posteBadges[d.posteType]||'?') + '</span>' +
-        (d.isActive ? ' <span class="badge-status status-online ms-1">Actif</span>' : ' <span class="badge-status status-offline ms-1">Inactif</span>') +
-        '</div></div></div>' +
-      '<dl class="row mb-0">' +
-        (d.specialite ? '<dt class="col-4 text-muted small">Spécialité</dt><dd class="col-8 small">' + d.specialite + '</dd>' : '') +
-        '<dt class="col-4 text-muted small">Rôle Identity</dt><dd class="col-8 small">' + d.role + '</dd>' +
-      '</dl>';
+
+    var posteBadges = { 0: 'Admin', 1: 'Chef', 2: 'T.Terrain', 3: 'T.Dessin', 4: 'Lec' };
+    var posteCss   = { 0: 'status-online', 1: 'status-warning', 2: 'status-info', 3: 'status-info', 4: 'status-offline' };
+
+    var initials = d.fullName.substring(0, 2).toUpperCase();
+    var posteBadge = posteBadges[d.posteType] || '?';
+    var posteCssVal = posteCss[d.posteType] || '';
+    var statusBadge = d.isActive
+      ? `<span class="badge-status status-online">Actif</span>`
+      : `<span class="badge-status status-offline">Inactif</span>`;
+
+    // ── Hero banner ──────────────────────────────────────────
+    var heroHtml = `
+      <div style="background:linear-gradient(135deg,#eff6ff 0%,var(--color-steel-light) 100%);border:1px solid var(--color-border);border-radius:12px;padding:20px;margin-bottom:18px;display:flex;align-items:center;gap:16px;">
+        <div style="width:62px;height:62px;min-width:62px;background:var(--color-telecom-blue);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;font-weight:700;box-shadow:0 0 0 4px #bfdbfe,0 4px 14px rgba(30,58,138,0.18);letter-spacing:0.5px;">
+          ${initials}
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div class="fw-700" style="font-size:1.05rem;color:var(--color-text-main);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${d.fullName}</div>
+          <div class="text-muted small" style="margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><i class="bi bi-envelope me-1"></i>${d.email}</div>
+          <div class="d-flex flex-wrap gap-1 align-items-center">
+            <span class="badge-status ${posteCssVal}">${posteBadge}</span>
+            ${statusBadge}
+          </div>
+        </div>
+      </div>`;
+
+    // ── Tags métadonnées (sans Rôle Identity) ────────────────
+    var metaHtml = '';
+    if (d.specialite) {
+      metaHtml = `
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;">
+          <div style="display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid var(--color-border);border-radius:8px;padding:10px 14px;flex:1;min-width:130px;">
+            <span style="font-size:0.68rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-steel);">Spécialité</span>
+            <span style="font-size:0.87rem;color:var(--color-text-main);font-weight:500;">${d.specialite}</span>
+          </div>
+        </div>`;
+    }
+
+    // ── Section Affectations (lecture seule, carrousel) ──────
+    var assignHtml = '';
+
+    if (d.assignments && d.assignments.length > 0) {
+      var groupedDetail = {};
+      d.assignments.forEach(function(a) {
+        if (!groupedDetail[a.projetId]) groupedDetail[a.projetId] = { nom: a.projetNom, statut: a.projetStatut, zones: [] };
+        groupedDetail[a.projetId].zones.push(a);
+      });
+      var detailProjects = Object.values(groupedDetail);
+
+      var statutConfig = [
+        { cls: '#10b981', bg: '#ecfdf5', label: 'En cours',  icon: 'bi-play-circle-fill' },
+        { cls: '#1e3a8a', bg: '#eff6ff', label: 'Terminé',   icon: 'bi-check-circle-fill' },
+        { cls: '#f59e0b', bg: '#fffbeb', label: 'Suspendu',  icon: 'bi-pause-circle-fill' },
+      ];
+
+      var detailCarouselNav = '';
+      if (detailProjects.length > 1) {
+        detailCarouselNav = `
+          <div class="d-flex align-items-center justify-content-center gap-2 mb-3">
+            <button type="button"
+              id="detail-carousel-prev"
+              onclick="handleDetailCarouselMove(-1)"
+              disabled
+              style="width:30px;height:30px;border-radius:50%;border:1px solid var(--color-border);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s;"
+              onmouseover="this.style.background='var(--color-steel-light)'" onmouseout="this.style.background='#fff'">
+              <i class="bi bi-chevron-left" style="font-size:0.75em;color:var(--color-steel);"></i>
+            </button>
+            <span id="detail-carousel-counter"
+              style="font-size:0.78rem;font-weight:600;color:var(--color-steel);background:var(--color-steel-light);border:1px solid var(--color-border);padding:3px 12px;border-radius:20px;min-width:60px;text-align:center;">
+              1 / ${detailProjects.length}
+            </span>
+            <button type="button"
+              id="detail-carousel-next"
+              onclick="handleDetailCarouselMove(1)"
+              style="width:30px;height:30px;border-radius:50%;border:1px solid var(--color-border);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s;"
+              onmouseover="this.style.background='var(--color-steel-light)'" onmouseout="this.style.background='#fff'">
+              <i class="bi bi-chevron-right" style="font-size:0.75em;color:var(--color-steel);"></i>
+            </button>
+          </div>`;
+      } else {
+        detailCarouselNav = `
+          <div class="d-flex justify-content-center mb-3">
+            <span style="font-size:0.78rem;font-weight:600;color:var(--color-steel);background:var(--color-steel-light);border:1px solid var(--color-border);padding:3px 12px;border-radius:20px;">
+              1 / 1
+            </span>
+          </div>`;
+      }
+
+      var detailCarouselItems = detailProjects.map(function(p, i) {
+        var sc = statutConfig[p.statut] || statutConfig[0];
+        var display = i === 0 ? 'block' : 'none';
+
+        var zoneRows = p.zones.map(function(a) {
+          return `
+            <tr style="border-bottom:1px solid var(--color-border);">
+              <td style="padding:9px 10px;vertical-align:middle;">
+                <i class="bi bi-geo-alt me-2" style="color:var(--color-steel);"></i>
+                <span style="font-size:0.88rem;color:var(--color-text-main);">${a.zoneNom || '<em style="color:var(--color-text-muted);">Membres globaux du projet</em>'}</span>
+              </td>
+            </tr>`;
+        }).join('');
+
+        return `
+          <div class="detail-carousel-item" id="detail-carousel-item-${i}" style="display:${display};">
+            <div style="border:1px solid var(--color-border);border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.05);">
+              <div style="background:${sc.bg};border-bottom:1px solid var(--color-border);padding:10px 14px;display:flex;align-items:center;gap:10px;">
+                <i class="bi ${sc.icon}" style="color:${sc.cls};font-size:1.1em;"></i>
+                <span class="fw-600" style="font-size:0.92rem;color:var(--color-text-main);flex:1;">${p.nom}</span>
+                <span style="font-size:0.72rem;font-weight:600;color:${sc.cls};background:#fff;border:1px solid ${sc.cls}33;padding:2px 8px;border-radius:20px;">${sc.label}</span>
+              </div>
+              <table style="width:100%;border-collapse:collapse;">
+                <tbody>
+                  ${zoneRows}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }).join('');
+
+      assignHtml = `
+        <div style="border-top:1px solid var(--color-border);padding-top:16px;">
+          <div class="d-flex align-items-center gap-2 mb-3">
+            <span style="width:28px;height:28px;background:var(--color-steel-light);border:1px solid var(--color-border);border-radius:6px;display:flex;align-items:center;justify-content:center;">
+              <i class="bi bi-layers" style="color:var(--color-steel);font-size:0.85em;"></i>
+            </span>
+            <span class="fw-600" style="color:var(--color-text-main);font-size:0.9rem;">Affectations actuelles</span>
+            <span style="margin-left:auto;font-size:0.75rem;font-weight:600;color:var(--color-steel);background:var(--color-steel-light);border:1px solid var(--color-border);padding:2px 8px;border-radius:20px;">${detailProjects.length} projet${detailProjects.length > 1 ? 's' : ''}</span>
+          </div>
+          <div id="detail-carousel-container" data-current="0" data-total="${detailProjects.length}">
+            ${detailCarouselNav}
+            ${detailCarouselItems}
+          </div>
+        </div>`;
+    } else {
+      assignHtml = `
+        <div style="border-top:1px solid var(--color-border);padding-top:16px;">
+          <div class="text-center py-4" style="background:var(--color-steel-light);border:1px dashed var(--color-border);border-radius:10px;color:var(--color-text-muted);">
+            <i class="bi bi-inbox" style="font-size:1.6em;display:block;margin-bottom:6px;opacity:0.5;"></i>
+            <span style="font-size:0.88rem;">Aucune affectation pour le moment.</span>
+          </div>
+        </div>`;
+    }
+
+    document.getElementById('details-content').innerHTML = heroHtml + metaHtml + assignHtml;
+
   } catch(err) {
-    document.getElementById('details-content').innerHTML = '<div class="text-danger">Erreur de chargement.</div>';
+    document.getElementById('details-content').innerHTML = `
+      <div class="d-flex align-items-center gap-2 p-3" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#dc2626;">
+        <i class="bi bi-exclamation-circle-fill"></i>
+        <span class="small">Erreur de chargement. Veuillez réessayer.</span>
+      </div>`;
   }
 }
 
@@ -532,6 +787,72 @@ document.getElementById('filter-zone').addEventListener('change', filterTable);
 document.getElementById('filter-poste').addEventListener('change', filterTable);
 
 // Injecter le token CSRF dans la page pour les fetch() inline
+
+// ── Gestion du Carrousel des Affectations (Popup) ─────────
+function handleCarouselMove(dir) {
+    var container = document.getElementById('sg-carousel-container');
+    if (!container) return;
+    
+    var current = parseInt(container.dataset.current);
+    var total = parseInt(container.dataset.total);
+    var newIdx = current + dir;
+    
+    if (newIdx < 0 || newIdx >= total) return;
+    
+    // Hide old
+    var oldEl = document.getElementById('sg-carousel-item-' + current);
+    if (oldEl) oldEl.style.display = 'none';
+    
+    // Show new
+    var newEl = document.getElementById('sg-carousel-item-' + newIdx);
+    if (newEl) newEl.style.display = 'block';
+    
+    // Update state
+    container.dataset.current = newIdx;
+    
+    // Update counter
+    var counter = document.getElementById('sg-carousel-counter');
+    if (counter) counter.innerText = '< ' + (newIdx + 1) + ' / ' + total + ' >';
+    
+    // Update buttons
+    var btnPrev = document.getElementById('sg-carousel-prev');
+    var btnNext = document.getElementById('sg-carousel-next');
+    if (btnPrev) btnPrev.disabled = (newIdx === 0);
+    if (btnNext) btnNext.disabled = (newIdx === total - 1);
+}
+
+// ── Gestion du Carrousel des Affectations (Popup Détails Lectures Seules) ─────────
+function handleDetailCarouselMove(dir) {
+    var container = document.getElementById('detail-carousel-container');
+    if (!container) return;
+    
+    var current = parseInt(container.dataset.current);
+    var total = parseInt(container.dataset.total);
+    var newIdx = current + dir;
+    
+    if (newIdx < 0 || newIdx >= total) return;
+    
+    // Hide old
+    var oldEl = document.getElementById('detail-carousel-item-' + current);
+    if (oldEl) oldEl.style.display = 'none';
+    
+    // Show new
+    var newEl = document.getElementById('detail-carousel-item-' + newIdx);
+    if (newEl) newEl.style.display = 'block';
+    
+    // Update state
+    container.dataset.current = newIdx;
+    
+    // Update counter
+    var counter = document.getElementById('detail-carousel-counter');
+    if (counter) counter.innerText = '< ' + (newIdx + 1) + ' / ' + total + ' >';
+    
+    // Update buttons
+    var btnPrev = document.getElementById('detail-carousel-prev');
+    var btnNext = document.getElementById('detail-carousel-next');
+    if (btnPrev) btnPrev.disabled = (newIdx === 0);
+    if (btnNext) btnNext.disabled = (newIdx === total - 1);
+}
 </script>
 @Html.AntiForgeryToken()
 }

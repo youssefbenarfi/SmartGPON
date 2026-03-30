@@ -22,6 +22,31 @@
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+function _showViewerModal(url, title) {
+    let overlay = document.getElementById('sg-file-viewer-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'sg-file-viewer-overlay';
+        overlay.className = 'gpon-overlay';
+        overlay.style.cssText = 'display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:10050;align-items:center;justify-content:center;flex-direction:column;';
+        
+        overlay.innerHTML = `
+            <div style="width:100%;max-width:1200px;display:flex;justify-content:space-between;padding:15px;color:white;">
+                <h5 id="sg-file-viewer-title" class="mb-0 text-truncate" style="max-width:80%;"></h5>
+                <button type="button" class="btn-close btn-close-white" onclick="document.getElementById('sg-file-viewer-overlay').style.display='none'; document.getElementById('sg-file-viewer-frame').src='';" aria-label="Close"></button>
+            </div>
+            <div style="width:100%;max-width:1200px;flex-grow:1;background:white;border-radius:8px;overflow:hidden;margin-bottom:20px;">
+                <iframe id="sg-file-viewer-frame" style="width:100%;height:100%;border:none;"></iframe>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+    
+    document.getElementById('sg-file-viewer-title').innerText = title || "Visualisation du document";
+    document.getElementById('sg-file-viewer-frame').src = url;
+    overlay.style.display = 'flex';
+}
+
 function _getCsrf() {
     return document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
 }
@@ -114,29 +139,44 @@ function _showError(list, msg) {
 
 function _appendFileItem(list, file, mode, urls, canDelete = true) {
     const item = document.createElement('div');
-    item.className = 'sg-file-item d-flex align-items-center mb-2 px-3 py-2 border rounded bg-white';
+    item.className = 'sg-file-item';
     item.dataset.tempId = file.tempId || '';
     item.dataset.resourceId = file.id || '';
     
     const isTemp = !!file.tempId;
+    const fileNameFull = `${_esc(file.nomFichier)}${file.fileExtension||''}`;
 
-    let actions = `<div class="ms-auto d-flex gap-1">`;
-    if (!isTemp && file.id && urls.viewBase && urls.downloadBase) {
-        actions += `<a href="${urls.viewBase}/${file.id}" target="_blank" class="btn btn-sm btn-light py-0 px-2 text-primary border" title="Prévisualiser"><i class="bi bi-eye"></i></a>`;
-        actions += `<a href="${urls.downloadBase}/${file.id}" download="${_esc(file.nomFichier)}${file.fileExtension||''}" class="btn btn-sm btn-light py-0 px-2 text-secondary border" title="Télécharger"><i class="bi bi-download"></i></a>`;
+    if (!isTemp && file.id && urls.viewBase) {
+        item.style.cursor = 'pointer';
+        item.title = "Cliquer pour prévisualiser";
+        item.addEventListener('click', (e) => {
+            if (e.target.closest('.sg-btn-view') || e.target.closest('.sg-btn-remove')) return;
+            e.preventDefault();
+            _showViewerModal(`${urls.viewBase}/${file.id}`, _esc(file.nomFichier));
+        });
     }
+
+    let downloadBtnHtml = '';
+    if (!isTemp && file.id && urls.downloadBase) {
+        downloadBtnHtml = `<a href="${urls.downloadBase}/${file.id}" download="${fileNameFull}" onclick="event.stopPropagation();" class="btn btn-link p-0 border-0 bg-transparent text-primary text-decoration-none sg-btn-view" title="Télécharger" style="box-shadow:none;"><i class="bi bi-cloud-download fs-5"></i></a>`;
+    }
+    
+    let removeBtnHtml = '';
     if (canDelete) {
-        actions += `<button type="button" class="btn btn-sm btn-light py-0 px-2 text-danger sg-btn-remove border" title="Supprimer"><i class="bi bi-x-lg"></i></button>`;
+        removeBtnHtml = `<button type="button" class="btn p-0 m-0 border-0 bg-transparent text-danger text-decoration-none sg-btn-remove" title="Supprimer" style="box-shadow:none;"><i class="bi bi-x"></i></button>`;
     }
-    actions += `</div>`;
 
     item.innerHTML = `
-        <i class="bi ${_extIcon(file.fileExtension)} sg-file-icon me-2 fs-5 text-secondary"></i>
-        <div class="d-flex flex-column" style="min-width:0;">
-            <span class="sg-file-name fw-500 text-truncate text-dark" style="max-width:250px;" title="${_esc(file.nomFichier)}${file.fileExtension || ''}">${_esc(file.nomFichier)}${file.fileExtension || ''}</span>
-            <span class="sg-file-meta text-muted small" style="font-size:0.75em;">${_formatSize(file.fileSize)}</span>
+        <i class="bi ${_extIcon(file.fileExtension)} sg-file-icon"></i>
+        <div class="sg-file-name" title="${fileNameFull}">
+            ${fileNameFull}
         </div>
-        ${actions}`;
+        <div class="sg-file-meta d-flex align-items-center">
+            ${file.hasPendingDeletion ? '<span class="sg-file-pending">Demande en cours</span>' : ''}
+            ${_formatSize(file.fileSize)}
+            ${downloadBtnHtml}
+        </div>
+        ${removeBtnHtml}`;
 
     const removeBtn = item.querySelector('.sg-btn-remove');
     if (removeBtn) {
@@ -233,27 +273,43 @@ async function loadFileList(projetId, zoneId, containerId, urls, editable = fals
                 _appendFileItem(list, f, 'ajax', urls, canDelete);
                 if (f.hasPendingDeletion) {
                     const el = list.lastElementChild;
-                    el.querySelector('.sg-file-meta').insertAdjacentHTML('beforeend', ' <span class="badge bg-warning text-dark ms-1" style="font-size:10px;">Demande en cours</span>');
+                    el.querySelector('.sg-file-meta').insertAdjacentHTML('afterbegin', '<span class="sg-file-pending">Demande en cours</span> ');
                     const rbtn = el.querySelector('.sg-btn-remove');
                     if (rbtn) rbtn.remove();
                 }
             } else {
                 // Lecture seule (openDocPopup)
                 const item = document.createElement('div');
-                item.className = 'sg-file-item d-flex align-items-center py-2 px-3 border-bottom';
+                item.className = 'sg-file-item';
                 
-                let actions = `<div class="ms-auto d-flex gap-1">`;
-                if (urls.viewBase) actions += `<a href="${urls.viewBase}/${f.id}" target="_blank" class="btn btn-sm btn-light py-0 px-2 text-primary border" title="Prévisualiser"><i class="bi bi-eye"></i></a>`;
-                if (urls.downloadBase) actions += `<a href="${urls.downloadBase}/${f.id}" download="${_esc(f.nomFichier)}${f.fileExtension||''}" class="btn btn-sm btn-light py-0 px-2 text-secondary border" title="Télécharger"><i class="bi bi-download"></i></a>`;
-                actions += `</div>`;
+                const clickUrl = urls.downloadBase ? `${urls.downloadBase}/${f.id}` : '';
+                const fileNameFull = `${_esc(f.nomFichier)}${f.fileExtension||''}`;
+
+                if (urls.viewBase && f.id) {
+                    item.style.cursor = 'pointer';
+                    item.title = "Cliquer pour prévisualiser";
+                    item.addEventListener('click', (e) => {
+                        if (e.target.closest('.sg-btn-view') || e.target.closest('.sg-btn-remove')) return;
+                        e.preventDefault();
+                        _showViewerModal(`${urls.viewBase}/${f.id}`, _esc(f.nomFichier));
+                    });
+                }
+
+                let downloadBtnHtml = '';
+                if (urls.downloadBase) {
+                    downloadBtnHtml = `<a href="${urls.downloadBase}/${f.id}" download="${fileNameFull}" onclick="event.stopPropagation();" class="btn btn-link p-0 border-0 bg-transparent text-primary text-decoration-none sg-btn-view" title="Télécharger" style="box-shadow:none;"><i class="bi bi-cloud-download fs-5"></i></a>`;
+                }
 
                 item.innerHTML = `
-                    <i class="bi ${_extIcon(f.fileExtension)} me-3 fs-5 text-secondary"></i>
-                    <div class="d-flex flex-column me-2">
-                        <span class="fw-500 text-dark">${_esc(f.nomFichier)}${_esc(f.fileExtension || '')} ${f.hasPendingDeletion ? '<span class="badge bg-warning text-dark ms-1">Suppr...</span>' : ''}</span>
-                        <span class="text-muted small" style="font-size:0.75em">${_formatSize(f.fileSize)}</span>
+                    <i class="bi ${_extIcon(f.fileExtension)} sg-file-icon"></i>
+                    <div class="sg-file-name" title="${fileNameFull}">
+                        ${fileNameFull}
                     </div>
-                    ${actions}`;
+                    <div class="sg-file-meta d-flex align-items-center">
+                        ${f.hasPendingDeletion ? '<span class="sg-file-pending">Suppr...</span>' : ''}
+                        ${_formatSize(f.fileSize)}
+                        ${downloadBtnHtml}
+                    </div>`;
                 list.appendChild(item);
             }
         });

@@ -178,6 +178,7 @@ namespace SmartGPON.Web.Controllers
                     a.Id,
                     a.ProjetId,
                     projetNom = a.Projet.Nom,
+                    projetStatut = (int)a.Projet.Statut,
                     posteType = (int)targetUser.PosteType,
                     posteBadge = targetUser.PosteType switch {
                         PosteType.ChefProjet  => "Chef",

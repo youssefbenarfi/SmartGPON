@@ -206,7 +206,7 @@ namespace SmartGPON.Web.Controllers
                 .Where(a => a.UserId == id && a.IsActive)
                 .Select(a => new {
                     a.Id, a.ProjetId, ProjetNom = a.Projet.Nom,
-
+                    ProjetStatut = (int)a.Projet.Statut,
                     a.ZoneId, ZoneNom = a.Zone != null ? a.Zone.Nom : (string?)null
                 }).ToListAsync();
 
