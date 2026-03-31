@@ -58,6 +58,16 @@
               <i class="bi bi-exclamation-triangle-fill me-1"></i> Attention : Changer l'affectation est une action critique.
             </div>
           </div>
+          <div class="col-md-6">
+            <label asp-for="DateDebut" class="form-label text-muted small mb-1">📅 Début de période</label>
+            <input asp-for="DateDebut" type="date" class="form-control">
+            <span asp-validation-for="DateDebut" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="DateFin" class="form-label text-muted small mb-1">📅 Fin de période</label>
+            <input asp-for="DateFin" type="date" class="form-control">
+            <span asp-validation-for="DateFin" class="text-danger small"></span>
+          </div>
 
           @* ── Zone upload ── *@
           <div class="col-12 mt-4 pt-2 border-top">

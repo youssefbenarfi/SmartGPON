@@ -71,6 +71,8 @@ namespace SmartGPON.Web.ViewModels
         public int ClientId { get; set; }
         [Required, MaxLength(200)] public string Nom { get; set; } = string.Empty;
         public ProjetStatut Statut { get; set; } = ProjetStatut.EnCours;
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
     }
     public class ProjetUpdateVM
     {
@@ -78,6 +80,8 @@ namespace SmartGPON.Web.ViewModels
         public int ClientId { get; set; }
         [Required, MaxLength(200)] public string Nom { get; set; } = string.Empty;
         public ProjetStatut Statut { get; set; }
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
     }
     public class ProjetDisplayVM
     {
@@ -88,6 +92,8 @@ namespace SmartGPON.Web.ViewModels
         public int ClientId { get; set; }
         public int ZoneCount { get; set; }
         public decimal Progression { get; set; }
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -99,6 +105,8 @@ namespace SmartGPON.Web.ViewModels
         [Required, MaxLength(200)] public string Nom { get; set; } = string.Empty;
         public decimal? Latitude { get; set; }
         public decimal? Longitude { get; set; }
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
     }
     public class ZoneUpdateVM
     {
@@ -107,6 +115,8 @@ namespace SmartGPON.Web.ViewModels
         [Required, MaxLength(200)] public string Nom { get; set; } = string.Empty;
         public decimal? Latitude { get; set; }
         public decimal? Longitude { get; set; }
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
     }
     public class ZoneDisplayVM
     {
@@ -118,6 +128,8 @@ namespace SmartGPON.Web.ViewModels
         public int ProjetId { get; set; }
         public int OltCount { get; set; }
         public decimal Progression { get; set; }
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
     }
 
     // ═══════════════════════════════════════════════════════════

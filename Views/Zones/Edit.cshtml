@@ -48,6 +48,16 @@
             </div>
           </div>
           <div class="col-md-6">
+            <label asp-for="DateDebut" class="form-label text-muted small mb-1">📅 Début de la zone</label>
+            <input asp-for="DateDebut" type="date" class="form-control">
+            <span asp-validation-for="DateDebut" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
+            <label asp-for="DateFin" class="form-label text-muted small mb-1">📅 Fin de la zone</label>
+            <input asp-for="DateFin" type="date" class="form-control">
+            <span asp-validation-for="DateFin" class="text-danger small"></span>
+          </div>
+          <div class="col-md-6">
             <label asp-for="Latitude" class="form-label text-muted small mb-1">Latitude</label>
             <input asp-for="Latitude" class="form-control">
             <span asp-validation-for="Latitude" class="text-danger small"></span>

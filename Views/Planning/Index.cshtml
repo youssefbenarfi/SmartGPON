@@ -1,0 +1,969 @@
+@{
+    ViewData["Title"] = "Planification";
+    bool geminiOk = ViewBag.GeminiConfigured is bool b && b;
+    string planningDataJson = ViewBag.PlanningData as string ?? "[]";
+}
+
+<div class="page-header">
+    <div class="d-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h4 mb-0 fw-500"><i class="bi bi-bar-chart-steps me-2"></i>Planification</h1>
+        </div>
+    </div>
+</div>
+
+<div class="page-body">
+<!-- BLOC 1 — Sélecteurs -->
+<div class="sg-card mb-3">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <label class="fw-semibold mb-0" style="white-space:nowrap;font-size:13px;">Client</label>
+        <select id="sel-client" class="form-select form-select-sm" style="max-width:220px;">
+            <option value="">-- Tous les clients --</option>
+        </select>
+        <label class="fw-semibold mb-0" style="white-space:nowrap;font-size:13px;">Projet</label>
+        <select id="sel-projet" class="form-select form-select-sm" style="max-width:260px;">
+            <option value="">-- Choisir un projet --</option>
+        </select>
+        <label class="fw-semibold mb-0" style="white-space:nowrap;font-size:13px;">Zone</label>
+        <select id="sel-zone" class="form-select form-select-sm" style="max-width:220px;" disabled>
+            <option value="">-- Choisir une zone --</option>
+        </select>
+        <button id="btn-charger" class="sg-btn sg-btn-primary" onclick="chargerZone()" disabled>
+            <i class="bi bi-arrow-clockwise me-1"></i>Charger
+        </button>
+        <div id="zone-spinner" class="spinner-border spinner-border-sm text-primary ms-2" role="status" style="display:none;"></div>
+    </div>
+</div>
+
+<!-- Message erreur dates -->
+<div id="msg-dates-invalides" class="alert alert-warning d-none" role="alert">
+    <i class="bi bi-calendar-x me-2"></i>
+    <span id="msg-dates-texte"></span>
+    <a asp-controller="Projets" asp-action="Index" class="alert-link ms-2">Configurer le projet →</a>
+</div>
+
+<!-- BLOC PRINCIPAL —  2 colonnes + description + boutons -->
+<div id="bloc-principal" style="display:none;">
+
+    <!-- Row: Todo + Gantt -->
+    <div class="row g-3 mb-3">
+        <!-- COL GAUCHE — Todo Liste -->
+        <div class="col-md-3">
+            <div class="sg-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0 fw-semibold"><i class="bi bi-list-check me-1"></i>Tâches</h6>
+                    <span id="todo-badge" class="badge bg-secondary" style="font-size:11px;">0/0</span>
+                </div>
+                <div id="todo-progress-bar" class="progress mb-3" style="height:6px;">
+                    <div id="todo-progress-fill" class="progress-bar bg-success" style="width:0%"></div>
+                </div>
+                <div id="todo-list" style="max-height:340px;overflow-y:auto;font-size:13px;"></div>
+                <div class="mt-2 pt-2 border-top">
+                    <a id="lien-todo" href="#" target="_blank" class="small text-muted">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Voir la Liste des tâches complète
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- COL DROITE — Gantt SVG -->
+        <div class="col-md-9">
+            <div class="sg-card">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0 fw-semibold"><i class="bi bi-calendar-range me-1"></i>Planification des entités</h6>
+                    <div class="d-flex gap-2">
+                        <button class="sg-btn sg-btn-outline" onclick="autoGantt()"
+                                title="Distribuer automatiquement les entités selon l'ordre FTTH">
+                            <i class="bi bi-lightning-fill me-1"></i>Auto-Gantt
+                        </button>
+                        <button class="sg-btn sg-btn-primary" onclick="sauvegarderGantt()" id="btn-save-gantt">
+                            <i class="bi bi-floppy me-1"></i>Sauvegarder
+                        </button>
+                    </div>
+                </div>
+                <!-- SVG Gantt -->
+                <div id="gantt-container" style="overflow-x:auto;min-height:100px;position:relative;">
+                    <svg id="gantt-svg" style="font-family:Inter,sans-serif;user-select:none;display:block;"></svg>
+                </div>
+                <!-- Légende -->
+                <div class="d-flex gap-3 mt-2" style="font-size:12px;color:var(--color-text-muted);">
+                    <span><span style="display:inline-block;width:14px;height:10px;background:#0d6efd;border-radius:2px;margin-right:4px;opacity:.8;"></span>Planifié</span>
+                    <span><span style="display:inline-block;width:14px;height:10px;background:#198754;border-radius:2px;margin-right:4px;opacity:.8;"></span>Complété</span>
+                    <span><span style="display:inline-block;width:14px;height:10px;background:#dc3545;border-radius:2px;margin-right:4px;opacity:.8;"></span>En retard</span>
+                    <span style="margin-left:auto;font-style:italic;">Cliquez-glissez pour créer un bloc · Glissez les bords pour redimensionner</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BLOC 3 — Description terrain -->
+    <div class="sg-card mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="mb-0 fw-semibold"><i class="bi bi-pencil-square me-1"></i>Description des conditions terrain</h6>
+            <span id="desc-save-indicator" class="small" style="font-size:12px;color:var(--color-text-muted);">
+                <i class="bi bi-cloud-check me-1"></i>Sauvegardé
+            </span>
+        </div>
+        <textarea id="description-terrain" class="form-control" rows="4"
+            placeholder="Décrivez les conditions de travail : type de sol, accès difficile, météo, équipe disponible, risques potentiels, facteurs favorables..."
+            style="font-size:13px;resize:vertical;"></textarea>
+        <div class="d-flex justify-content-between mt-1">
+            <span id="desc-char-count" class="small text-muted" style="font-size:11px;">0 / 2000 caractères</span>
+        </div>
+    </div>
+
+    <!-- BLOC 4 — Boutons analytiques -->
+    <div class="sg-card">
+        @if (!geminiOk)
+        {
+            <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px;">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>API Gemini non configurée</strong> — Les boutons Analyser et Gantt IA sont désactivés. Les diagrammes Gauss, Perte et Markov restent disponibles après un calcul de base.
+            </div>
+        }
+        <div class="d-flex align-items-center flex-wrap gap-3">
+            <button id="btn-ia" class="sg-btn sg-btn-primary" onclick="lancerAnalyseIA()"
+                    @(geminiOk ? "" : "disabled title='API Gemini non configurée — GeminiApiKey manquante'")>
+                <i class="bi bi-robot me-1"></i>Analyser avec IA
+            </button>
+            <div id="ia-cooldown" class="small text-muted" style="display:none;font-size:12px;">
+                <i class="bi bi-clock me-1"></i>Disponible dans <span id="ia-countdown"></span>
+            </div>
+            <div id="ia-result-badge" style="display:none;" class="d-flex align-items-center gap-2">
+                <span id="ia-risk-badge" class="badge" style="font-size:13px;padding:6px 12px;"></span>
+                <span id="ia-last-call" class="small text-muted" style="font-size:11px;"></span>
+            </div>
+
+            <div class="ms-auto d-flex gap-2 flex-wrap">
+                <button id="btn-gantt-ia" class="sg-btn sg-btn-outline" onclick="ouvrirPopupGanttIa()"
+                        disabled title="Lancez d'abord l'analyse IA pour obtenir le Gantt optimisé"
+                        @(geminiOk ? "" : "style='opacity:.5;cursor:not-allowed;'")>
+                    <i class="bi bi-calendar2-check me-1"></i>Gantt IA
+                </button>
+                <button id="btn-gauss" class="sg-btn sg-btn-outline" onclick="ouvrirPopupGauss()"
+                        title="Distribution probabiliste" data-bs-toggle="tooltip">
+                    <i class="bi bi-graph-up me-1"></i>Diagramme de Gauss
+                </button>
+                <button id="btn-perte" class="sg-btn sg-btn-outline" onclick="ouvrirPopupPerte()"
+                        title="Risque de dépassement" data-bs-toggle="tooltip">
+                    <i class="bi bi-graph-down me-1"></i>Diagramme de Perte
+                </button>
+                <button id="btn-markov" class="sg-btn sg-btn-outline" onclick="ouvrirPopupMarkov()"
+                        title="Changements d'états" data-bs-toggle="tooltip">
+                    <i class="bi bi-diagram-3 me-1"></i>Chaîne de Markov
+                </button>
+            </div>
+        </div>
+        <div id="no-diagram-hint" class="small text-muted mt-2" style="font-size:12px;">
+            <i class="bi bi-info-circle me-1"></i>Cliquez sur <strong>Analyser avec IA</strong> pour activer les diagrammes.
+        </div>
+    </div>
+</div>
+
+<!-- ╔══════════════════════════════════════════════════════╗ -->
+<!-- ║              POPUPS ANALYTIQUES                     ║ -->
+<!-- ╚══════════════════════════════════════════════════════╝ -->
+
+<!-- POPUP GANTT IA (4ème diagramme) -->
+<div id="popup-gantt-ia" class="gpon-modal-overlay" style="display:none;" onclick="fermerPopup('popup-gantt-ia',event)">
+    <div class="gpon-modal" style="max-width:960px;width:95%;max-height:90vh;overflow-y:auto;padding:0;">
+        <div style="padding:20px 24px 14px;border-bottom:1px solid var(--color-border);display:flex;justify-content:space-between;align-items:center;">
+            <h5 class="mb-0" style="font-size:18px;"><i class="bi bi-calendar2-check me-2 text-success"></i>Gantt Optimisé par l'IA</h5>
+            <button onclick="fermerPopup('popup-gantt-ia')" class="btn-close"></button>
+        </div>
+        <div style="padding:24px;">
+            <div class="alert alert-info py-2 px-3 mb-3" style="font-size:13px;">
+                <i class="bi bi-robot me-2"></i>
+                Ce Gantt est généré par Gemini à partir du Gantt manuel <strong>et</strong> de la description du terrain. Les blocs ajustés tiennent compte des contraintes réelles (sol, accès, météo, équipes).
+            </div>
+            <div id="gantt-ia-container" style="overflow-x:auto;min-height:100px;border:1px solid var(--color-border);border-radius:8px;">
+                <svg id="gantt-ia-svg" style="font-family:Inter,sans-serif;display:block;"></svg>
+            </div>
+            <div class="d-flex gap-3 mt-2" style="font-size:12px;color:var(--color-text-muted);">
+                <span><span style="display:inline-block;width:14px;height:10px;background:#198754;border-radius:2px;margin-right:4px;opacity:.8;"></span>Optimisé</span>
+                <span><span style="display:inline-block;width:14px;height:10px;background:#fd7e14;border-radius:2px;margin-right:4px;opacity:.8;"></span>Ajusté (risque)</span>
+            </div>
+        </div>
+        <div style="padding:12px 24px 16px;border-top:1px solid var(--color-border);text-align:right;">
+            <button onclick="fermerPopup('popup-gantt-ia')" class="sg-btn sg-btn-outline">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<!-- POPUP GAUSS -->
+<div id="popup-gauss" class="gpon-modal-overlay" style="display:none;" onclick="fermerPopup('popup-gauss',event)">
+    <div class="gpon-modal" style="max-width:860px;width:95%;max-height:90vh;overflow-y:auto;padding:0;">
+        <div style="padding:20px 24px 14px;border-bottom:1px solid var(--color-border);display:flex;justify-content:space-between;align-items:center;">
+            <h5 class="mb-0" style="font-size:18px;"><i class="bi bi-graph-up me-2 text-primary"></i>Distribution probabiliste de complétion</h5>
+            <button onclick="fermerPopup('popup-gauss')" class="btn-close"></button>
+        </div>
+        <div style="padding:24px;">
+            <div id="alert-gauss-ia" class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px;display:none;">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Les données analytiques sont basées sur le calcul local uniquement</strong> — l'interprétation IA est indisponible.
+            </div>
+            <div class="row g-3 mb-4" id="gauss-cards">
+                <div class="col-4">
+                    <div class="text-center p-3 rounded" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div id="gauss-mu" class="fw-bold" style="font-size:22px;color:var(--color-telecom-blue);">—</div>
+                        <div style="font-size:12px;color:var(--color-text-muted);">Durée moyenne estimée (μ)</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="text-center p-3 rounded" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div id="gauss-sigma" class="fw-bold" style="font-size:22px;color:#6f42c1;">—</div>
+                        <div style="font-size:12px;color:var(--color-text-muted);">Écart-type (σ)</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="text-center p-3 rounded" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div id="gauss-prob" class="fw-bold" style="font-size:22px;color:#198754;">—</div>
+                        <div style="font-size:12px;color:var(--color-text-muted);">P(fin dans les temps)</div>
+                    </div>
+                </div>
+            </div>
+            <!-- Chart -->
+            <div style="position:relative;height:320px;">
+                <canvas id="chart-gauss"></canvas>
+            </div>
+            <!-- Interprétation IA -->
+            <div id="gauss-interpretation" class="mt-3 p-3 rounded" style="background:var(--color-bg-surface);border-left:4px solid var(--color-telecom-blue);font-size:13px;display:none;">
+                <i class="bi bi-robot me-2 text-primary"></i><span id="gauss-interp-text"></span>
+            </div>
+        </div>
+        <div style="padding:12px 24px 16px;border-top:1px solid var(--color-border);text-align:right;">
+            <button onclick="fermerPopup('popup-gauss')" class="sg-btn sg-btn-outline">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<!-- POPUP PERTE -->
+<div id="popup-perte" class="gpon-modal-overlay" style="display:none;" onclick="fermerPopup('popup-perte',event)">
+    <div class="gpon-modal" style="max-width:860px;width:95%;max-height:90vh;overflow-y:auto;padding:0;">
+        <div style="padding:20px 24px 14px;border-bottom:1px solid var(--color-border);display:flex;justify-content:space-between;align-items:center;">
+            <h5 class="mb-0" style="font-size:18px;"><i class="bi bi-graph-down me-2 text-danger"></i>Courbe de perte / risque de dépassement</h5>
+            <button onclick="fermerPopup('popup-perte')" class="btn-close"></button>
+        </div>
+        <div style="padding:24px;">
+            <div id="alert-perte-ia" class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px;display:none;">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Les données analytiques sont basées sur le calcul local uniquement</strong> — l'interprétation IA est indisponible.
+            </div>
+            <!-- 3 cartes risque -->
+
+            <div class="row g-3 mb-4">
+                <div class="col-4">
+                    <div class="text-center p-3 rounded" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div id="perte-prob" class="fw-bold" style="font-size:22px;color:#dc3545;">—</div>
+                        <div style="font-size:12px;color:var(--color-text-muted);">Probabilité de retard</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="text-center p-3 rounded" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div id="perte-depass" class="fw-bold" style="font-size:22px;color:#fd7e14;">—</div>
+                        <div style="font-size:12px;color:var(--color-text-muted);">Dépassement probable</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="text-center p-3 rounded" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div id="perte-critique" class="fw-bold" style="font-size:22px;color:#6c757d;">—</div>
+                        <div style="font-size:12px;color:var(--color-text-muted);">Dépassement critique (5%)</div>
+                    </div>
+                </div>
+            </div>
+            <!-- Chart -->
+            <div style="position:relative;height:320px;">
+                <canvas id="chart-perte"></canvas>
+            </div>
+            <!-- Facteurs -->
+            <div id="perte-facteurs" class="mt-4" style="display:none;">
+                <h6 class="fw-semibold mb-2" style="font-size:14px;">Facteurs identifiés par l'IA</h6>
+                <div id="perte-facteurs-list" style="font-size:14px;line-height:1.8;"></div>
+            </div>
+        </div>
+        <div style="padding:12px 24px 16px;border-top:1px solid var(--color-border);text-align:right;">
+            <button onclick="fermerPopup('popup-perte')" class="sg-btn sg-btn-outline">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<!-- POPUP MARKOV -->
+<div id="popup-markov" class="gpon-modal-overlay" style="display:none;" onclick="fermerPopup('popup-markov',event)">
+    <div class="gpon-modal" style="max-width:860px;width:95%;max-height:90vh;overflow-y:auto;padding:0;">
+        <div style="padding:20px 24px 14px;border-bottom:1px solid var(--color-border);display:flex;justify-content:space-between;align-items:center;">
+            <h5 class="mb-0" style="font-size:18px;"><i class="bi bi-diagram-3 me-2" style="color:#6f42c1;"></i>Modélisation Chaîne de Markov</h5>
+            <button onclick="fermerPopup('popup-markov')" class="btn-close"></button>
+        </div>
+        <div style="padding:24px;">
+            <div id="alert-markov-ia" class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px;display:none;">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Les données analytiques sont basées sur le calcul local uniquement</strong> — l'interprétation IA est indisponible.
+            </div>
+            <!-- Badge état actuel -->
+            <div class="text-center mb-4">
+                <div style="font-size:13px;color:var(--color-text-muted);margin-bottom:8px;">État actuel du projet</div>
+                <span id="markov-etat-badge" style="display:inline-block;padding:12px 28px;font-size:18px;font-weight:700;border-radius:8px;">—</span>
+            </div>
+            <!-- Matrice -->
+            <h6 class="fw-semibold mb-2" style="font-size:14px;">Matrice de transition (%)</h6>
+            <div style="overflow-x:auto;margin-bottom:20px;">
+                <table id="markov-table" class="table table-bordered table-sm mb-0" style="font-size:13px;min-width:600px;">
+                    <thead></thead><tbody></tbody>
+                </table>
+            </div>
+            <!-- 3 cartes prédiction -->
+            <h6 class="fw-semibold mb-2" style="font-size:14px;">Prédictions</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-4" id="pred-t7-card">
+                    <div class="p-3 rounded text-center" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div style="font-size:12px;color:var(--color-text-muted);margin-bottom:6px;">Dans 7 jours</div>
+                        <div id="pred-t7-etat" class="fw-bold" style="font-size:15px;margin-bottom:8px;">—</div>
+                        <div class="progress" style="height:8px;"><div id="pred-t7-bar" class="progress-bar" style="width:0%"></div></div>
+                        <div id="pred-t7-prob" class="small text-muted mt-1">—</div>
+                    </div>
+                </div>
+                <div class="col-4" id="pred-t30-card">
+                    <div class="p-3 rounded text-center" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div style="font-size:12px;color:var(--color-text-muted);margin-bottom:6px;">Dans 30 jours</div>
+                        <div id="pred-t30-etat" class="fw-bold" style="font-size:15px;margin-bottom:8px;">—</div>
+                        <div class="progress" style="height:8px;"><div id="pred-t30-bar" class="progress-bar" style="width:0%"></div></div>
+                        <div id="pred-t30-prob" class="small text-muted mt-1">—</div>
+                    </div>
+                </div>
+                <div class="col-4" id="pred-fin-card">
+                    <div class="p-3 rounded text-center" style="background:var(--color-bg-surface);border:1px solid var(--color-border);">
+                        <div style="font-size:12px;color:var(--color-text-muted);margin-bottom:6px;">À la date de fin</div>
+                        <div id="pred-fin-etat" class="fw-bold" style="font-size:15px;margin-bottom:8px;">—</div>
+                        <div class="progress" style="height:8px;"><div id="pred-fin-bar" class="progress-bar" style="width:0%"></div></div>
+                        <div id="pred-fin-prob" class="small text-muted mt-1">—</div>
+                    </div>
+                </div>
+            </div>
+            <!-- Chart barres empilées -->
+            <h6 class="fw-semibold mb-2" style="font-size:14px;">Distribution des états par horizon</h6>
+            <div style="position:relative;height:250px;">
+                <canvas id="chart-markov"></canvas>
+            </div>
+        </div>
+        <div style="padding:12px 24px 16px;border-top:1px solid var(--color-border);text-align:right;">
+            <button onclick="fermerPopup('popup-markov')" class="sg-btn sg-btn-outline">Fermer</button>
+        </div>
+    </div>
+</div>
+</div>
+
+<form id="csrf-form" style="display:none;">@Html.AntiForgeryToken()</form>
+
+@section Scripts {
+<script>
+// ════════════════════════════════════════════════════════════════
+//  ÉTAT GLOBAL
+// ════════════════════════════════════════════════════════════════
+let planningId = 0, versionToken = null;
+let dateDebut = null, dateFin = null;
+let entites = [], taches = [];
+let ganttBlocs = [];
+let analyticsData = null;
+let chartGauss = null, chartPerte = null, chartMarkov = null;
+const ETAT_COLORS = {
+    'NonCommencé':'#6c757d','EnCours':'#0d6efd','AtRisque':'#fd7e14','Bloqué':'#dc3545','Terminé':'#198754'
+};
+
+// ════════════════════════════════════════════════════════════════
+//  DONNÉES PRÉ-CHARGÉES — [{projetId, projetNom, clientId, clientNom, zones:[{id,nom}]}]
+// ════════════════════════════════════════════════════════════════
+const planningData = @Html.Raw(planningDataJson);
+
+// ── Filtres en cascade ────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+    const selClient  = document.getElementById('sel-client');
+    const selProjet  = document.getElementById('sel-projet');
+    const selZone    = document.getElementById('sel-zone');
+    const btnCharger = document.getElementById('btn-charger');
+
+    // Clients — liste unique triée
+    const clients = [...new Map(planningData.map(p => [p.clientId, p.clientNom])).entries()]
+        .sort((a, b) => a[1].localeCompare(b[1]));
+    clients.forEach(([id, nom]) => selClient.appendChild(new Option(nom, id)));
+
+    // Initialiser la liste des projets (tous)
+    filtrerProjets('');
+
+    selClient.addEventListener('change', () => filtrerProjets(selClient.value));
+    selProjet.addEventListener('change', () => filtrerZones(selProjet.value));
+    selZone.addEventListener('change',   () => { btnCharger.disabled = !selZone.value; });
+
+    function filtrerProjets(clientId) {
+        selProjet.innerHTML = '<option value="">-- Choisir un projet --</option>';
+        filtrerZones('');
+
+        const items = clientId
+            ? planningData.filter(p => String(p.clientId) === String(clientId))
+            : planningData;
+        items.forEach(p => selProjet.appendChild(new Option(p.projetNom, p.projetId)));
+    }
+
+    function filtrerZones(projetId) {
+        selZone.innerHTML   = '<option value="">-- Choisir une zone --</option>';
+        selZone.disabled    = true;
+        btnCharger.disabled = true;
+        if (!projetId) return;
+
+        const projet = planningData.find(p => String(p.projetId) === String(projetId));
+        const zones  = projet?.zones ?? [];
+        if (!zones.length) return;
+
+        zones.forEach(z => selZone.appendChild(new Option(z.nom, z.id)));
+        selZone.disabled = false;
+    }
+});
+
+
+// ════════════════════════════════════════════════════════════════
+//  CHARGEMENT ZONE (Fix #8 — 2 appels)
+// ════════════════════════════════════════════════════════════════
+async function chargerZone() {
+    const projetId = document.getElementById('sel-projet').value;
+    const zoneId   = document.getElementById('sel-zone').value;
+    if (!projetId || !zoneId) return;
+    document.getElementById('zone-spinner').style.display = '';
+    document.getElementById('bloc-principal').style.display = 'none';
+    document.getElementById('msg-dates-invalides').classList.add('d-none');
+
+    const res = await fetch(`/Planning/LoadZoneCore?projetId=${projetId}&zoneId=${zoneId}`, {
+        credentials: 'include'
+    });
+    document.getElementById('zone-spinner').style.display = 'none';
+    if (res.status === 400) {
+        const err = await res.json();
+        document.getElementById('msg-dates-texte').textContent = err.message;
+        document.getElementById('msg-dates-invalides').classList.remove('d-none');
+        return;
+    }
+    if (!res.ok) { alert('Erreur de chargement.'); return; }
+
+    const core = await res.json();
+    planningId   = core.planningId;
+    versionToken = core.versionToken;
+    dateDebut    = new Date(core.dateDebut);
+    dateFin      = new Date(core.dateFin);
+    entites      = core.entites  || [];
+    taches       = core.taches   || [];
+    ganttBlocs   = core.ganttBlocs || [];
+
+    document.getElementById('lien-todo').href = `/Todo/Index?projetId=${projetId}&zoneId=${zoneId}`;
+
+    // Fix #9 — Restauration localStorage
+    const backupKey = `planning_desc_${planningId}`;
+    const backup = localStorage.getItem(backupKey);
+    const descField = document.getElementById('description-terrain');
+    if (backup && backup !== core.description) {
+        descField.value = backup;
+        afficherIndicateurDesc('⚠️ Description restaurée depuis sauvegarde locale — <a href="#" onclick="sauvegarderDescNow();return false;">Sauvegarder maintenant</a>', 'orange');
+    } else {
+        descField.value = core.description || '';
+        localStorage.removeItem(backupKey);
+        afficherIndicateurDesc('💾 Sauvegardé', 'green');
+    }
+
+    // Cooldown IA
+    if (core.lastIaCallAt) {
+        const elapsed = (Date.now() - new Date(core.lastIaCallAt).getTime()) / 60000;
+        if (elapsed < 5) demarrerCountdown(5 - elapsed);
+    }
+
+    document.getElementById('desc-char-count').textContent = `${descField.value.length} / 2000 caractères`;
+    populerTodo();
+    dessinerGantt();
+    document.getElementById('bloc-principal').style.display = '';
+
+    // Appel 2 — Analytics lazy
+    setTimeout(async () => {
+        const r2 = await fetch(`/Planning/LoadZoneAnalytics?planningId=${planningId}`, {
+            credentials: 'include'
+        });
+        if (!r2.ok) return;
+        analyticsData = await r2.json();
+        activerBoutonsDiagrammes();
+        if (analyticsData?.ia) afficherBadgeIA(analyticsData.ia);
+    }, 150);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TODO LISTE
+// ════════════════════════════════════════════════════════════════
+function populerTodo() {
+    const termines = taches.filter(t => t.statut === 'Termine').length;
+    const total    = taches.length;
+    const pct      = total > 0 ? Math.round(termines / total * 100) : 0;
+    document.getElementById('todo-badge').textContent = `${termines}/${total}`;
+    document.getElementById('todo-progress-fill').style.width = pct + '%';
+    const ICON = {
+        NonFait:'<i class="bi bi-circle text-secondary me-2"></i>',
+        EnCours:'<i class="bi bi-arrow-repeat text-primary me-2"></i>',
+        Termine:'<i class="bi bi-check-circle-fill text-success me-2"></i>'
+    };
+    document.getElementById('todo-list').innerHTML = taches.length === 0
+        ? '<p class="text-muted small">Aucune tâche.</p>'
+        : taches.map(t => `<div class="d-flex align-items-center py-1 border-bottom" style="font-size:13px;">
+            ${ICON[t.statut]||''}<span class="text-truncate" title="${t.equipementNom}">${t.equipementNom}</span>
+            <span class="ms-auto badge" style="font-size:10px;background:${t.statut==='Termine'?'#198754':t.statut==='EnCours'?'#0d6efd':'#6c757d'};color:#fff;">${t.equipementType}</span>
+           </div>`).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GANTT SVG
+// ════════════════════════════════════════════════════════════════
+const ROW_H = 52, LABEL_W = 110, HEADER_H = 36;
+
+function dessinerGantt() {
+    const svg = document.getElementById('gantt-svg');
+    svg.innerHTML = '';
+    if (!entites.length) {
+        svg.setAttribute('width','100%'); svg.setAttribute('height','60');
+        svg.innerHTML = '<text x="20" y="36" fill="#6c757d" font-size="13">Aucune entité dans cette zone.</text>';
+        return;
+    }
+    const totalJours = Math.max(1, Math.round((dateFin - dateDebut) / 86400000));
+    const containerW = Math.max(600, document.getElementById('gantt-container').clientWidth - 4);
+    const chartW = containerW - LABEL_W;
+    const svgH   = HEADER_H + entites.length * ROW_H + 20;
+    const today  = Math.round((Date.now() - dateDebut.getTime()) / 86400000);
+    svg.setAttribute('width', containerW);
+    svg.setAttribute('height', svgH);
+    const ns = 'http://www.w3.org/2000/svg';
+    const mk = (tag, attrs, parent) => {
+        const el = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+        parent.appendChild(el); return el;
+    };
+    // Fond et lignes
+    entites.forEach((e, i) => {
+        mk('rect',{ x:0, y:HEADER_H+i*ROW_H, width:containerW, height:ROW_H, fill:'#ffffff' }, svg);
+        mk('line',{ x1:0, y1:HEADER_H+i*ROW_H, x2:containerW, y2:HEADER_H+i*ROW_H, stroke:'var(--color-border)','stroke-width':1,'stroke-dasharray':'4,4'}, svg);
+    });
+    // En-tête
+    mk('rect',{ x:0, y:0, width:containerW, height:HEADER_H, fill:'var(--color-bg-surface)', stroke:'var(--color-border)','stroke-width':1 }, svg);
+    // Colonnes mois
+    const nbCols = Math.ceil(totalJours / 30) + 1;
+    for (let m = 0; m <= nbCols; m++) {
+        const x = LABEL_W + Math.round(m * 30 / totalJours * chartW);
+        const d = new Date(dateDebut); d.setDate(d.getDate() + m * 30);
+        mk('line',{ x1:x, y1:0, x2:x, y2:svgH, stroke:'var(--color-border)','stroke-width':1 }, svg);
+        mk('text',{ x:x+4, y:HEADER_H-8, fill:'var(--color-text-muted)','font-size':11 }, svg).textContent =
+            d.toLocaleDateString('fr-FR',{month:'short',year:'2-digit'});
+    }
+    // Séparateur labels
+    mk('line',{ x1:LABEL_W, y1:0, x2:LABEL_W, y2:svgH, stroke:'var(--color-border)','stroke-width':2 }, svg);
+    // Labels entités
+    entites.forEach((e, i) => {
+        const y = HEADER_H + i * ROW_H + ROW_H/2 + 4;
+        mk('text',{ x:8, y, fill:'var(--color-text-main)','font-size':12,'font-weight':600 }, svg).textContent = e.type;
+        mk('text',{ x:8, y:y+14, fill:'var(--color-text-muted)','font-size':10 }, svg).textContent = `(${e.count})`;
+    });
+    // Blocs
+    ganttBlocs.forEach((bloc, bIdx) => {
+        const entIdx = entites.findIndex(e => e.type === bloc.entite);
+        if (entIdx < 0) return;
+        const x1 = LABEL_W + Math.round(bloc.debutJour / totalJours * chartW);
+        const bW  = Math.max(4, Math.round(bloc.dureeJours / totalJours * chartW));
+        const y   = HEADER_H + entIdx * ROW_H + 8;
+        const hB  = ROW_H - 16;
+        const finJour = bloc.debutJour + bloc.dureeJours;
+        const isTermine = taches.filter(t => t.equipementType === bloc.entite).every(t => t.statut === 'Termine');
+        const isRetard  = finJour < today && !isTermine;
+        const couleur   = isTermine ? '#198754' : isRetard ? '#dc3545' : '#0d6efd';
+        const rect = mk('rect',{ x:x1, y, width:bW, height:hB, fill:couleur, opacity:0.82, rx:4,
+            cursor:'grab','data-bloc-idx':bIdx }, svg);
+        const title = document.createElementNS(ns,'title');
+        title.textContent = `${bloc.entite} — J+${bloc.debutJour} au J+${finJour} (${bloc.dureeJours}j)`;
+        rect.appendChild(title);
+        if (bW > 50) {
+            const t = mk('text',{ x:x1+bW/2, y:y+hB/2+4,'text-anchor':'middle', fill:'#fff','font-size':11,'font-weight':600,'pointer-events':'none' }, svg);
+            t.textContent = `${bloc.dureeJours}j`;
+        }
+        // Poignées resize
+        [[x1,'left'],[x1+bW-6,'right']].forEach(([hx, side]) => {
+            const h = mk('rect',{ x:hx, y:y+2, width:6, height:hB-4, fill:'#fff', opacity:0.35, rx:2, cursor:'ew-resize' }, svg);
+            h.addEventListener('mousedown', e => { e.stopPropagation(); setupResize(e, bIdx, side, totalJours, chartW); });
+        });
+        // Clic droit suppression
+        rect.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            if (confirm(`Supprimer le bloc "${bloc.entite}" ?`)) { ganttBlocs.splice(bIdx,1); dessinerGantt(); }
+        });
+        // Drag
+        rect.addEventListener('mousedown', e => { if (e.button!==0) return; e.stopPropagation(); setupDrag(e, bIdx, totalJours, chartW); });
+    });
+    // Ligne aujourd'hui
+    if (today >= 0 && today <= totalJours) {
+        const tx = LABEL_W + Math.round(today / totalJours * chartW);
+        mk('line',{ x1:tx, y1:HEADER_H, x2:tx, y2:svgH, stroke:'#dc3545','stroke-width':1.5,'stroke-dasharray':'4,3' }, svg);
+        mk('text',{ x:tx+3, y:HEADER_H+12, fill:'#dc3545','font-size':10,'font-weight':600 }, svg).textContent = "Aujourd'hui";
+    }
+    // Zone de création
+    setupCreation(svg, totalJours, chartW);
+}
+
+function setupDrag(e, bIdx, totalJours, chartW) {
+    const startX = e.clientX, origDebut = ganttBlocs[bIdx].debutJour;
+    const mv = m => { ganttBlocs[bIdx].debutJour = Math.max(0, Math.min(totalJours-ganttBlocs[bIdx].dureeJours, origDebut+Math.round((m.clientX-startX)/chartW*totalJours))); dessinerGantt(); };
+    const up = () => { document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up); };
+    document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+}
+
+function setupResize(e, bIdx, side, totalJours, chartW) {
+    const startX = e.clientX, oD = ganttBlocs[bIdx].debutJour, oDur = ganttBlocs[bIdx].dureeJours;
+    const mv = m => {
+        const delta = Math.round((m.clientX-startX)/chartW*totalJours);
+        if (side==='left') { const nd=Math.max(0,oD+delta); ganttBlocs[bIdx].debutJour=nd; ganttBlocs[bIdx].dureeJours=Math.max(1,oDur-(nd-oD)); }
+        else ganttBlocs[bIdx].dureeJours = Math.max(1, oDur+delta);
+        dessinerGantt();
+    };
+    const up = () => { document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up); };
+    document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+}
+
+function setupCreation(svg, totalJours, chartW) {
+    let startX, startEntite, preview = null;
+    svg.addEventListener('mousedown', e => {
+        if (e.button!==0 || e.target!==svg) return;
+        const r = svg.getBoundingClientRect(), relX = e.clientX-r.left, relY = e.clientY-r.top;
+        if (relX < LABEL_W) return;
+        const rowIdx = Math.floor((relY-HEADER_H)/ROW_H);
+        if (rowIdx < 0 || rowIdx >= entites.length) return;
+        startEntite = entites[rowIdx]; startX = relX;
+        preview = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        Object.entries({x:relX,y:HEADER_H+rowIdx*ROW_H+8,width:1,height:ROW_H-16,fill:'#0d6efd',opacity:0.3,rx:4,'pointer-events':'none'}).forEach(([k,v])=>preview.setAttribute(k,v));
+        svg.appendChild(preview);
+        const mv = m => { const cx=m.clientX-r.left; preview.setAttribute('x',Math.min(startX,cx)); preview.setAttribute('width',Math.max(1,Math.abs(cx-startX))); };
+        const up = m => {
+            document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up);
+            if (preview) { svg.removeChild(preview); preview=null; }
+            const cx=m.clientX-r.left, x1=Math.min(startX,cx)-LABEL_W, x2=Math.max(startX,cx)-LABEL_W;
+            const deb = Math.max(0,Math.round(x1/chartW*totalJours)), dur = Math.max(1,Math.round((x2-x1)/chartW*totalJours));
+            ganttBlocs = ganttBlocs.filter(b=>b.entite!==startEntite.type);
+            ganttBlocs.push({entite:startEntite.type, ordre:startEntite.ordre, debutJour:deb, dureeJours:dur});
+            dessinerGantt();
+        };
+        document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+    });
+}
+
+function autoGantt() {
+    if (ganttBlocs.length > 0 && !confirm('⚠️ Cette action va remplacer le Gantt actuel. Continuer ?')) return;
+    const totalJ = Math.max(1, Math.round((dateFin-dateDebut)/86400000));
+    const n = entites.length; if (!n) return;
+    ganttBlocs = [];
+    const dureeBase = Math.max(1, Math.round(totalJ / n));
+    const fibreDebut = dureeBase; // Fibre et FDT commencent après OLT
+    entites.forEach(e => {
+        const isParallel = e.ordre === 1 || e.ordre === 2;
+        ganttBlocs.push({ entite:e.type, ordre:e.ordre, debutJour:isParallel?fibreDebut:e.ordre*dureeBase, dureeJours:dureeBase });
+    });
+    dessinerGantt();
+}
+
+async function sauvegarderGantt() {
+    const btn = document.getElementById('btn-save-gantt');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>...';
+    const res = await fetch('/Planning/SaveGantt', {
+        method:'POST', headers:{'Content-Type':'application/json','RequestVerificationToken':getAntiForgery()},
+        body: JSON.stringify({ planningId, ganttJson: JSON.stringify(ganttBlocs), versionToken })
+    });
+    btn.disabled = false; btn.innerHTML = '<i class="bi bi-floppy me-1"></i>Sauvegarder';
+    if (res.status === 409) {
+        const err = await res.json();
+        if (confirm('⚠️ Planning modifié par quelqu\'un d\'autre. Écraser ?')) { versionToken=err.currentToken; sauvegarderGantt(); }
+        return;
+    }
+    if (!res.ok) { alert('Erreur sauvegarde.'); return; }
+    versionToken = (await res.json()).newVersionToken;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DESCRIPTION — autosave + Fix #9
+// ════════════════════════════════════════════════════════════════
+let descDebounce = null;
+document.getElementById('description-terrain').addEventListener('input', function () {
+    const len = this.value.length;
+    if (len > 2000) this.value = this.value.substring(0,2000);
+    document.getElementById('desc-char-count').textContent = `${Math.min(len,2000)} / 2000 caractères`;
+    afficherIndicateurDesc('⏳ Enregistrement...','gray');
+    clearTimeout(descDebounce);
+    descDebounce = setTimeout(() => autoSaveDescription(this.value), 1500);
+});
+
+async function autoSaveDescription(content) {
+    if (!planningId) return;
+    const res = await fetch('/Planning/SaveDescription', {
+        method:'POST', headers:{'Content-Type':'application/json','RequestVerificationToken':getAntiForgery()},
+        body: JSON.stringify({ planningId, description: content })
+    });
+    if (res.status === 401) {
+        afficherIndicateurDesc('⚠️ Session expirée — Reconnectez-vous','red');
+        localStorage.setItem(`planning_desc_${planningId}`, content);
+        return;
+    }
+    if (res.ok) { localStorage.removeItem(`planning_desc_${planningId}`); afficherIndicateurDesc('💾 Sauvegardé','green'); }
+    else afficherIndicateurDesc('⚠️ Erreur de sauvegarde','orange');
+}
+function sauvegarderDescNow() { autoSaveDescription(document.getElementById('description-terrain').value); }
+function afficherIndicateurDesc(texte, couleur) {
+    const c = {gray:'var(--color-text-muted)',green:'#198754',orange:'#fd7e14',red:'#dc3545'};
+    const el = document.getElementById('desc-save-indicator');
+    el.style.color = c[couleur]||c.gray; el.innerHTML = texte;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  APPEL IA
+// ════════════════════════════════════════════════════════════════
+async function lancerAnalyseIA() {
+    if (!planningId) return;
+    const btn = document.getElementById('btn-ia');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Analyse...';
+    const res = await fetch('/Planning/CallIa', {
+        method:'POST', headers:{'Content-Type':'application/json','RequestVerificationToken':getAntiForgery()},
+        body: JSON.stringify({ planningId, ganttBlocs, description: document.getElementById('description-terrain').value })
+    });
+    btn.innerHTML = '<i class="bi bi-robot me-1"></i>Analyser avec IA';
+    if (res.status === 400) {
+        const err = await res.json();
+        if (err.error === 'cooldown') { demarrerCountdown(err.minutesRestantes); return; }
+    }
+    if (!res.ok) { btn.disabled = false; alert('Erreur IA.'); return; }
+    analyticsData = await res.json();
+    activerBoutonsDiagrammes();
+    if (analyticsData?.ia) afficherBadgeIA(analyticsData.ia);
+    demarrerCountdown(5);
+}
+
+function demarrerCountdown(min) {
+    document.getElementById('btn-ia').disabled = true;
+    document.getElementById('ia-cooldown').style.display = '';
+    let secs = Math.round(min * 60);
+    const iv = setInterval(() => {
+        secs--;
+        const m = Math.floor(secs/60).toString().padStart(2,'0'), s=(secs%60).toString().padStart(2,'0');
+        document.getElementById('ia-countdown').textContent = `${m}:${s}`;
+        if (secs <= 0) { clearInterval(iv); document.getElementById('btn-ia').disabled=false; document.getElementById('ia-cooldown').style.display='none'; }
+    },1000);
+}
+
+function afficherBadgeIA(ia) {
+    const c = ia.risqueScore<=3?'#198754':ia.risqueScore<=6?'#fd7e14':'#dc3545';
+    const b = document.getElementById('ia-risk-badge');
+    b.textContent=`Score de risque : ${ia.risqueScore}/10`; b.style.background=c; b.style.color='#fff';
+    document.getElementById('ia-last-call').textContent='Dernier appel : il y a quelques instants';
+    document.getElementById('ia-result-badge').style.display='';
+}
+
+function activerBoutonsDiagrammes() {
+    const ok = !!(analyticsData?.gauss || analyticsData?.perte || analyticsData?.markov);
+    
+    // Gantt IA uniquement si l'IA a retourné des blocs
+    const hasGanttIa = !!(analyticsData?.ia?.ganttAjuste?.length > 0);
+    const btnGanttIa = document.getElementById('btn-gantt-ia');
+    if (btnGanttIa) {
+        btnGanttIa.disabled = !hasGanttIa;
+        btnGanttIa.title = hasGanttIa ? 'Afficher le Gantt optimisé par l\'IA' : 'Lancez d\'abord l\'analyse IA pour obtenir le Gantt optimisé';
+    }
+    if (ok) document.getElementById('no-diagram-hint').style.display = 'none';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  POPUP GANTT IA
+// ════════════════════════════════════════════════════════════════
+function ouvrirPopupGanttIa() {
+    const blocs = analyticsData?.ia?.ganttAjuste;
+    if (!blocs || blocs.length === 0) return;
+    const totalJours = Math.max(1, Math.round((dateFin - dateDebut) / 86400000));
+    const svg = document.getElementById('gantt-ia-svg');
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    const LABEL_W = 110, ROW_H = 36, HEADER_H = 32, PADDING = 12;
+    const W = Math.max(750, document.getElementById('gantt-ia-container').clientWidth - 2);
+    const chartW = W - LABEL_W - PADDING;
+    const svgH = HEADER_H + blocs.length * ROW_H + PADDING;
+    svg.setAttribute('width', W); svg.setAttribute('height', svgH);
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const mk = (tag, attrs, parent) => { const el = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([k,v]) => el.setAttribute(k,v)); parent.appendChild(el); return el; };
+
+    // En-tête mois
+    const msPerDay = 86400000;
+    let curMonth = null;
+    for (let d = 0; d < totalJours; d++) {
+        const date = new Date(dateDebut.getTime() + d * msPerDay);
+        const mKey = `${date.getFullYear()}-${date.getMonth()}`;
+        if (mKey !== curMonth) {
+            curMonth = mKey;
+            const x = LABEL_W + Math.round(d / totalJours * chartW);
+            mk('text', { x: x + 3, y: 14, 'font-size': 11, fill: '#6c757d' }, svg).textContent =
+                date.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
+            mk('line', { x1: x, y1: 0, x2: x, y2: svgH, stroke: '#dee2e6', 'stroke-width': 1 }, svg);
+        }
+    }
+
+    // Blocs
+    blocs.forEach((bloc, i) => {
+        const y = HEADER_H + i * ROW_H;
+        // Label
+        mk('text', { x: LABEL_W - 6, y: y + ROW_H / 2 + 4, 'text-anchor': 'end', 'font-size': 12, fill: '#495057' }, svg).textContent = bloc.entite;
+        // Barre (couleur orange si risque = ajusté, vert si normal)
+        const x1 = LABEL_W + Math.round(Math.max(0, bloc.debutJour) / totalJours * chartW);
+        const bw = Math.max(4, Math.round(bloc.dureeJours / totalJours * chartW));
+        const couleur = bloc.dureeJours > (ganttBlocs.find(b => b.entite === bloc.entite)?.dureeJours ?? 0) ? '#fd7e14' : '#198754';
+        mk('rect', { x: x1, y: y + 6, width: bw, height: ROW_H - 12, rx: 4, fill: couleur, opacity: 0.85 }, svg);
+        // Label durée dans le bloc
+        if (bw > 28) mk('text', { x: x1 + bw / 2, y: y + ROW_H / 2 + 4, 'text-anchor': 'middle', 'font-size': 10, fill: '#fff', 'font-weight': 600 }, svg).textContent = `${bloc.dureeJours}j`;
+        // Ligne séparation
+        mk('line', { x1: 0, y1: y + ROW_H, x2: W, y2: y + ROW_H, stroke: '#e9ecef', 'stroke-width': 1 }, svg);
+    });
+
+    document.getElementById('popup-gantt-ia').style.display = 'flex';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  POPUP GAUSS
+// ════════════════════════════════════════════════════════════════
+function ouvrirPopupGauss() {
+    const d = analyticsData?.gauss; if (!d) return;
+    const ia = analyticsData?.ia;
+    document.getElementById('alert-gauss-ia').style.display = ia ? 'none' : 'block';
+    
+    document.getElementById('gauss-mu').textContent    = `${d.mu} jours`;
+    document.getElementById('gauss-sigma').textContent = `${d.sigma} jours`;
+    document.getElementById('gauss-prob').textContent  = `${d.probFinDansLesTemps}%`;
+    const ia = analyticsData?.ia;
+    if (ia?.commentaire) { document.getElementById('gauss-interp-text').textContent=ia.commentaire; document.getElementById('gauss-interpretation').style.display=''; }
+    if (chartGauss) chartGauss.destroy();
+    const ctx = document.getElementById('chart-gauss').getContext('2d');
+    const xs = d.points.map(p=>p[0]), ys = d.points.map(p=>p[1]);
+    const maxY = Math.max(...ys)*1.15, mu=d.mu, sigma=d.sigma;
+    const totalJours = Math.max(1, Math.round((dateFin-dateDebut)/86400000));
+    const dx = xs.length>1?xs[1]-xs[0]:1;
+    chartGauss = new Chart(ctx, {
+        type:'line',
+        data:{ labels:xs, datasets:[
+            {label:'Distribution',data:ys,borderColor:'#0d6efd',borderWidth:2,fill:false,pointRadius:0,tension:0.4},
+            {label:'Zone σ (68%)',data:xs.map((x,i)=>x>=mu-sigma&&x<=mu+sigma?ys[i]:null),fill:true,backgroundColor:'rgba(25,135,84,0.15)',borderColor:'transparent',pointRadius:0,tension:0.4},
+            {label:'Zone 2σ (95%)',data:xs.map((x,i)=>x>=mu-2*sigma&&x<=mu+2*sigma?ys[i]:null),fill:true,backgroundColor:'rgba(13,110,253,0.10)',borderColor:'transparent',pointRadius:0,tension:0.4},
+            {label:`μ = ${mu}j`,data:xs.map(x=>Math.abs(x-mu)<dx*1.5?maxY:null),borderColor:'#198754',borderWidth:2,borderDash:[5,3],pointRadius:0,fill:false},
+            {label:`Fin (${totalJours}j)`,data:xs.map(x=>Math.abs(x-totalJours)<dx*2?maxY:null),borderColor:'#dc3545',borderWidth:2,borderDash:[5,3],pointRadius:0,fill:false}
+        ]},
+        options:{
+            responsive:true,maintainAspectRatio:false,
+            plugins:{legend:{display:true,position:'top',labels:{font:{size:13},padding:16}},
+                     tooltip:{callbacks:{label:c=>`Durée : ${c.label}j — Prob. : ${(c.raw*100).toFixed(2)}%`}}},
+            scales:{
+                x:{ticks:{maxTicksLimit:10,callback:(v,i)=>xs[i]!==undefined?`${xs[i].toFixed(0)}j`:''}, title:{display:true,text:'Durée (jours)'}},
+                y:{min:0,max:maxY,ticks:{callback:v=>v.toFixed(2)},title:{display:true,text:'Probabilité'}}
+            }
+        }
+    });
+    document.getElementById('popup-gauss').style.display = 'flex';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  POPUP PERTE
+// ════════════════════════════════════════════════════════════════
+function ouvrirPopupPerte() {
+    const d = analyticsData?.perte; if (!d) return;
+    const ia = analyticsData?.ia;
+    document.getElementById('alert-perte-ia').style.display = ia ? 'none' : 'block';
+    
+    document.getElementById('perte-prob').textContent     = `${d.probabiliteRetard}%`;
+    document.getElementById('perte-depass').textContent   = `+${d.depassementProbable} jours`;
+    document.getElementById('perte-critique').textContent = `+${d.depassementCritique} jours`;
+    const ia = analyticsData?.ia;
+    if (ia) {
+        const list = [...(ia.facteurNegatif||[]).map(f=>`<div style="padding-bottom:8px;">❌ ${f}</div>`), ...(ia.facteurPositif||[]).map(f=>`<div style="padding-bottom:8px;">✅ ${f}</div>`)].join('');
+        if (list) { document.getElementById('perte-facteurs-list').innerHTML=list; document.getElementById('perte-facteurs').style.display=''; }
+    }
+    if (chartPerte) chartPerte.destroy();
+    const ctx = document.getElementById('chart-perte').getContext('2d');
+    chartPerte = new Chart(ctx, {
+        type:'line',
+        data:{labels:d.points.map(p=>p[0]),datasets:[
+            {label:'P(dépassement ≥ X jours) (%)',data:d.points.map(p=>p[1]),borderColor:'#dc3545',borderWidth:2.5,fill:true,backgroundColor:'rgba(220,53,69,0.08)',pointRadius:0,tension:0.4},
+            {label:'Seuil critique (5%)',data:d.points.map(()=>5),borderColor:'#198754',borderWidth:1.5,borderDash:[6,4],pointRadius:0,fill:false}
+        ]},
+        options:{
+            responsive:true,maintainAspectRatio:false,
+            plugins:{legend:{display:true,position:'top',labels:{font:{size:13},padding:16}},
+                     tooltip:{callbacks:{label:c=>`P(dépasser ≥ ${c.label}j) : ${c.raw}%`}}},
+            scales:{
+                x:{min:0,max:60,title:{display:true,text:'Jours de dépassement'},ticks:{callback:v=>`+${v}j`}},
+                y:{min:0,max:100,title:{display:true,text:'Probabilité (%)'},ticks:{callback:v=>`${v}%`}}
+            }
+        }
+    });
+    document.getElementById('popup-perte').style.display = 'flex';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  POPUP MARKOV
+// ════════════════════════════════════════════════════════════════
+function ouvrirPopupMarkov() {
+    const d = analyticsData?.markov; if (!d) return;
+    const ia = analyticsData?.ia;
+    document.getElementById('alert-markov-ia').style.display = ia ? 'none' : 'block';
+    
+    const etats = d.etats || [];
+    const badge = document.getElementById('markov-etat-badge');
+    badge.textContent = d.etatActuel;
+    badge.style.background = ETAT_COLORS[d.etatActuel]||'#6c757d';
+    badge.style.color = '#fff';
+
+    // Matrice
+    const CELL_BG = v => v<20?'rgba(108,117,125,0.12)':v<60?'rgba(253,126,20,0.15)':'rgba(25,135,84,0.15)';
+    const table = document.getElementById('markov-table');
+    table.querySelector('thead').innerHTML = `<tr><th style="background:#f0f4f8;font-size:12px;">De \\ Vers</th>${etats.map(e=>`<th style="background:#f0f4f8;font-size:12px;text-align:center;">${e.nom}</th>`).join('')}</tr>`;
+    table.querySelector('tbody').innerHTML = (d.matrice||[]).map((row,i)=>`<tr><td style="font-weight:600;font-size:12px;background:#f0f4f8;">${etats[i]?.nom||i}</td>${row.map(v=>`<td style="text-align:center;padding:10px 16px;background:${CELL_BG(v)};font-size:13px;">${v}%</td>`).join('')}</tr>`).join('');
+
+    // Cartes prédiction
+    [['t7',d.predT7],['t30',d.predT30],['fin',d.predFin]].forEach(([k,p])=>{
+        if (!p) return;
+        const c = ETAT_COLORS[p.etat]||'#6c757d';
+        document.getElementById(`pred-${k}-etat`).textContent = p.etat;
+        document.getElementById(`pred-${k}-etat`).style.color = c;
+        document.getElementById(`pred-${k}-prob`).textContent = `${p.prob}%`;
+        const bar = document.getElementById(`pred-${k}-bar`);
+        bar.style.width = `${p.prob}%`; bar.style.background = c;
+    });
+
+    // Chart barres empilées
+    if (chartMarkov) chartMarkov.destroy();
+    const ctx = document.getElementById('chart-markov').getContext('2d');
+    const horizons = ['T+7j','T+30j','À la fin'];
+    const vecs = [d.predT7,d.predT30,d.predFin].map(p => {
+        const v = new Array(etats.length).fill(0);
+        if (p) { const i = etats.findIndex(e=>e.nom===p.etat); if (i>=0) v[i]=p.prob; }
+        return v;
+    });
+    chartMarkov = new Chart(ctx, {
+        type:'bar',
+        data:{labels:horizons,datasets:etats.map((e,i)=>({label:e.nom,backgroundColor:e.couleur+'cc',data:vecs.map(v=>v[i])}))},
+        options:{responsive:true,maintainAspectRatio:false,
+            plugins:{legend:{display:true,position:'bottom',labels:{font:{size:12},padding:12}}},
+            scales:{x:{stacked:true},y:{stacked:true,min:0,max:100,ticks:{callback:v=>`${v}%`}}}}
+    });
+    document.getElementById('popup-markov').style.display = 'flex';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  UTILITAIRES
+// ════════════════════════════════════════════════════════════════
+function fermerPopup(id, event) {
+    if (event && event.target.id !== id) return;
+    document.getElementById(id).style.display = 'none';
+}
+document.addEventListener('keydown', e => {
+    if (e.key==='Escape') ['popup-gauss','popup-perte','popup-markov'].forEach(id=>document.getElementById(id).style.display='none');
+});
+function getAntiForgery() {
+    return document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+}
+</script>
+}

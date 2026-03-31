@@ -65,6 +65,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* ── UI V3 (Phase 9) - Suppression Globale Breadcrumb ── */
+nav[aria-label="breadcrumb"] {
+  display: none !important;
+}
+
 /* Topbar */
 #topbar {
   position: fixed;

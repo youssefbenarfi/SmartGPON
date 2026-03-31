@@ -319,6 +319,25 @@ document.addEventListener('DOMContentLoaded', async function () {
     await fetchAndPopulate(todoUrls.clientsUrl, 'cb-client', { id: 0, nom: 'Tous les clients' });
     await fetchAndPopulate(todoUrls.projetsUrl,  'cb-projet');
 
+    // Lecture des paramètres URL (Auto-chargement depuis UI Planification)
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramProjetId = urlParams.get('projetId');
+    const paramZoneId = urlParams.get('zoneId');
+
+    if (paramProjetId) {
+        const id = parseInt(paramProjetId, 10);
+        const li = document.querySelector(`#cb-projet .sg-combobox-list li[data-id="${id}"]`);
+        if (li) {
+            setComboValue('cb-projet', id, li.textContent);
+            _activeProjetId = id;
+            await loadTodoProjet(id);
+            if (paramZoneId) {
+                const zId = parseInt(paramZoneId, 10);
+                window._loadTodoZone(zId, ''); // Le vrai nom de la zone sera injecté depuis la réponse AJAX
+            }
+        }
+    }
+
     // ON CLIENT SELECT
     document.querySelector('#cb-client .sg-combobox-list')
         .addEventListener('click', async function (e) {

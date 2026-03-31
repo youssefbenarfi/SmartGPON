@@ -49,18 +49,19 @@ namespace SmartGPON.Infrastructure.Data
             await db.SaveChangesAsync();
 
             // ── 3. PROJETS ───────────────────────────────────────────
-            var p1 = new Projet { ClientId = cAT.Id, Nom = "Déploiement FTTH Alger Centre", Statut = ProjetStatut.EnCours };
-            var p2 = new Projet { ClientId = cAT.Id, Nom = "Extension Réseau Bab El Oued", Statut = ProjetStatut.EnCours };
-            var p3 = new Projet { ClientId = cMOB.Id, Nom = "Couverture Oran Est", Statut = ProjetStatut.Suspendu };
-            var p4 = new Projet { ClientId = cOOR.Id, Nom = "Pilote GPON Constantine", Statut = ProjetStatut.Termine };
+            var now = DateTime.Now;
+            var p1 = new Projet { ClientId = cAT.Id, Nom = "Déploiement FTTH Alger Centre", Statut = ProjetStatut.EnCours, DateDebut = now.AddDays(-30), DateFin = now.AddDays(60) };
+            var p2 = new Projet { ClientId = cAT.Id, Nom = "Extension Réseau Bab El Oued", Statut = ProjetStatut.EnCours, DateDebut = now, DateFin = now.AddDays(90) };
+            var p3 = new Projet { ClientId = cMOB.Id, Nom = "Couverture Oran Est", Statut = ProjetStatut.Suspendu, DateDebut = now.AddDays(-60), DateFin = now.AddDays(30) };
+            var p4 = new Projet { ClientId = cOOR.Id, Nom = "Pilote GPON Constantine", Statut = ProjetStatut.Termine, DateDebut = now.AddDays(-120), DateFin = now.AddDays(-10) };
             db.Projets.AddRange(p1, p2, p3, p4);
             await db.SaveChangesAsync();
 
             // ── 4. ZONES & CHAMBRES ──────────────────────────────────
-            var z1 = new Zone { ProjetId = p1.Id, Nom = "Secteur Audin", Latitude = 36.7725m, Longitude = 3.0560m };
-            var z2 = new Zone { ProjetId = p1.Id, Nom = "Secteur Telemly", Latitude = 36.7690m, Longitude = 3.0510m };
-            var z3 = new Zone { ProjetId = p2.Id, Nom = "Secteur BEO Nord", Latitude = 36.7880m, Longitude = 3.0450m };
-            var z4 = new Zone { ProjetId = p3.Id, Nom = "Secteur Bir El Djir", Latitude = 35.7350m, Longitude = -0.6120m };
+            var z1 = new Zone { ProjetId = p1.Id, Nom = "Secteur Audin", Latitude = 36.7725m, Longitude = 3.0560m, DateDebut = now.AddDays(-20), DateFin = now.AddDays(20) };
+            var z2 = new Zone { ProjetId = p1.Id, Nom = "Secteur Telemly", Latitude = 36.7690m, Longitude = 3.0510m, DateDebut = now.AddDays(21), DateFin = now.AddDays(50) };
+            var z3 = new Zone { ProjetId = p2.Id, Nom = "Secteur BEO Nord", Latitude = 36.7880m, Longitude = 3.0450m, DateDebut = now.AddDays(10), DateFin = now.AddDays(80) };
+            var z4 = new Zone { ProjetId = p3.Id, Nom = "Secteur Bir El Djir", Latitude = 35.7350m, Longitude = -0.6120m, DateDebut = now.AddDays(-50), DateFin = now.AddDays(20) };
             db.Zones.AddRange(z1, z2, z3, z4);
             await db.SaveChangesAsync();
 

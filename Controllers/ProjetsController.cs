@@ -28,7 +28,9 @@ namespace SmartGPON.Web.Controllers
                     Id = p.Id, Nom = p.Nom, Statut = p.Statut,
                     ClientNom = p.Client.Nom, ClientId = p.ClientId,
                     ZoneCount = p.Zones.Count,
-                    Progression = p.Progression
+                    Progression = p.Progression,
+                    DateDebut = p.DateDebut,
+                    DateFin = p.DateFin
                 }).ToListAsync();
             return View(projets);
         }
@@ -72,7 +74,8 @@ namespace SmartGPON.Web.Controllers
             }
             var entity = new SmartGPON.Core.Entities.Projet
             {
-                ClientId = vm.ClientId, Nom = vm.Nom, Statut = vm.Statut
+                ClientId = vm.ClientId, Nom = vm.Nom, Statut = vm.Statut,
+                DateDebut = vm.DateDebut, DateFin = vm.DateFin
             };
             Db.Projets.Add(entity); await Db.SaveChangesAsync();
             await LogAsync(entity.Id, "Create", "Projet", entity.Id, $"Projet créé: {entity.Nom}");
@@ -94,7 +97,7 @@ namespace SmartGPON.Web.Controllers
             if (p == null) return NotFound();
             if (!await CanWriteAsync(id)) return Forbid();
             ViewBag.Clients = await Db.Clients.Where(c => c.IsActive).OrderBy(c => c.Nom).ToListAsync();
-            return View(new ProjetUpdateVM { Id = p.Id, ClientId = p.ClientId, Nom = p.Nom, Statut = p.Statut });
+            return View(new ProjetUpdateVM { Id = p.Id, ClientId = p.ClientId, Nom = p.Nom, Statut = p.Statut, DateDebut = p.DateDebut, DateFin = p.DateFin });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
@@ -119,6 +122,7 @@ namespace SmartGPON.Web.Controllers
             var p = await Db.Projets.FindAsync(vm.Id);
             if (p == null) return NotFound();
             p.ClientId = vm.ClientId; p.Nom = vm.Nom; p.Statut = vm.Statut;
+            p.DateDebut = vm.DateDebut; p.DateFin = vm.DateFin;
             await Db.SaveChangesAsync();
             await LogAsync(p.Id, "Update", "Projet", p.Id, $"Projet modifié: {p.Nom}");
             TempData["Success"] = "Projet modifié.";

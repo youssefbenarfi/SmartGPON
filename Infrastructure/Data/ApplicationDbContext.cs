@@ -52,6 +52,7 @@ namespace SmartGPON.Infrastructure.Data
         // Todo Listes
         public DbSet<TodoListeProjet> TodoListesProjets => Set<TodoListeProjet>();
         public DbSet<TodoListeZone> TodoListesZones => Set<TodoListeZone>();
+        public DbSet<PlanningZone> PlanningZones => Set<PlanningZone>();
 
 
         public DbSet<NetworkAlert> NetworkAlerts => Set<NetworkAlert>();
@@ -224,6 +225,14 @@ namespace SmartGPON.Infrastructure.Data
             b.Entity<TodoListeZone>()
                 .HasOne(e => e.Zone).WithMany(e => e.TodoListeZones)
                 .HasForeignKey(e => e.ZoneId).OnDelete(DeleteBehavior.Cascade);
+
+            // ── PlanningZone ────────────────────────────────
+            b.Entity<PlanningZone>()
+                .HasOne(e => e.Projet).WithMany()
+                .HasForeignKey(e => e.ProjetId).OnDelete(DeleteBehavior.Cascade);
+            b.Entity<PlanningZone>()
+                .HasOne(e => e.Zone).WithMany()
+                .HasForeignKey(e => e.ZoneId).OnDelete(DeleteBehavior.ClientSetNull);
 
             // ── NetworkAlert ────────────────────────────────
             b.Entity<NetworkAlert>().HasIndex(e => e.OccurredAt);

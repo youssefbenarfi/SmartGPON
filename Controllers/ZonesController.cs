@@ -27,7 +27,9 @@ namespace SmartGPON.Web.Controllers
                 Id = z.Id, Nom = z.Nom, Latitude = z.Latitude, Longitude = z.Longitude,
                 ProjetNom = z.Projet.Nom, ProjetId = z.ProjetId,
                 OltCount = z.Olts.Count,
-                Progression = z.Progression
+                Progression = z.Progression,
+                DateDebut = z.DateDebut,
+                DateFin = z.DateFin
             }).ToListAsync();
             ViewBag.ProjetId = projetId;
             ViewBag.Projets = await Db.Projets
@@ -55,6 +57,20 @@ namespace SmartGPON.Web.Controllers
             var d = DenyVisiteur(); if (d != null) return d;
             if (!await CanWriteAsync(vm.ProjetId)) return Forbid();
             bool isAjax = Request.Headers["X-Requested-With"] == "XMLHttpRequest";
+            // Fix #3 — Validation serveur : dates Zone dans les bornes du Projet
+            if (vm.DateDebut.HasValue || vm.DateFin.HasValue)
+            {
+                var projet = await Db.Projets.FindAsync(vm.ProjetId);
+                if (projet != null)
+                {
+                    if (vm.DateDebut.HasValue && projet.DateDebut.HasValue && vm.DateDebut.Value < projet.DateDebut.Value)
+                        ModelState.AddModelError(nameof(vm.DateDebut), "La date de début de la zone ne peut pas être antérieure à celle du projet.");
+                    if (vm.DateFin.HasValue && projet.DateFin.HasValue && vm.DateFin.Value > projet.DateFin.Value)
+                        ModelState.AddModelError(nameof(vm.DateFin), "La date de fin de la zone ne peut pas dépasser celle du projet.");
+                    if (vm.DateDebut.HasValue && vm.DateFin.HasValue && vm.DateFin.Value <= vm.DateDebut.Value)
+                        ModelState.AddModelError(nameof(vm.DateFin), "La date de fin doit être postérieure à la date de début.");
+                }
+            }
             if (!ModelState.IsValid)
             {
                 if (!string.IsNullOrWhiteSpace(sessionGuid))
@@ -75,7 +91,8 @@ namespace SmartGPON.Web.Controllers
             }
             var entity = new SmartGPON.Core.Entities.Zone
             {
-                ProjetId = vm.ProjetId, Nom = vm.Nom, Latitude = vm.Latitude, Longitude = vm.Longitude
+                ProjetId = vm.ProjetId, Nom = vm.Nom, Latitude = vm.Latitude, Longitude = vm.Longitude,
+                DateDebut = vm.DateDebut, DateFin = vm.DateFin
             };
             Db.Zones.Add(entity); await Db.SaveChangesAsync();
             await LogAsync(vm.ProjetId, "Create", "Zone", entity.Id, $"Zone créée: {entity.Nom}");
@@ -98,7 +115,7 @@ namespace SmartGPON.Web.Controllers
             if (!await CanWriteAsync(z.ProjetId)) return Forbid();
             var ids = await AccessibleProjetIdsAsync();
             ViewBag.Projets = await Db.Projets.Where(p => ids.Contains(p.Id)).OrderBy(p => p.Nom).ToListAsync();
-            return View(new ZoneUpdateVM { Id = z.Id, ProjetId = z.ProjetId, Nom = z.Nom, Latitude = z.Latitude, Longitude = z.Longitude });
+            return View(new ZoneUpdateVM { Id = z.Id, ProjetId = z.ProjetId, Nom = z.Nom, Latitude = z.Latitude, Longitude = z.Longitude, DateDebut = z.DateDebut, DateFin = z.DateFin });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
@@ -107,6 +124,20 @@ namespace SmartGPON.Web.Controllers
             var d = DenyVisiteur(); if (d != null) return d;
             if (!await CanWriteAsync(vm.ProjetId)) return Forbid();
             bool isAjax = Request.Headers["X-Requested-With"] == "XMLHttpRequest";
+            // Fix #3 — Validation serveur (Edit) : dates Zone dans les bornes du Projet
+            if (vm.DateDebut.HasValue || vm.DateFin.HasValue)
+            {
+                var projet = await Db.Projets.FindAsync(vm.ProjetId);
+                if (projet != null)
+                {
+                    if (vm.DateDebut.HasValue && projet.DateDebut.HasValue && vm.DateDebut.Value < projet.DateDebut.Value)
+                        ModelState.AddModelError(nameof(vm.DateDebut), "La date de début de la zone ne peut pas être antérieure à celle du projet.");
+                    if (vm.DateFin.HasValue && projet.DateFin.HasValue && vm.DateFin.Value > projet.DateFin.Value)
+                        ModelState.AddModelError(nameof(vm.DateFin), "La date de fin de la zone ne peut pas dépasser celle du projet.");
+                    if (vm.DateDebut.HasValue && vm.DateFin.HasValue && vm.DateFin.Value <= vm.DateDebut.Value)
+                        ModelState.AddModelError(nameof(vm.DateFin), "La date de fin doit être postérieure à la date de début.");
+                }
+            }
             if (!ModelState.IsValid)
             {
                 if (isAjax)
@@ -125,6 +156,7 @@ namespace SmartGPON.Web.Controllers
                 z.ProjetId = vm.ProjetId;
             }
             z.Nom = vm.Nom; z.Latitude = vm.Latitude; z.Longitude = vm.Longitude;
+            z.DateDebut = vm.DateDebut; z.DateFin = vm.DateFin;
             await Db.SaveChangesAsync();
             await LogAsync(vm.ProjetId, "Update", "Zone", z.Id, $"Zone modifiée: {z.Nom}");
             if (isAjax) return Json(new { success = true });

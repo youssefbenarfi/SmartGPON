@@ -40,6 +40,7 @@
         <tr>
           <th>Zone</th>
           <th>Projet</th>
+          <th>Période</th>
           <th style="min-width:110px">Progression</th>
           <th>Coordonnées</th>
           <th>OLTs</th>
@@ -53,6 +54,16 @@
           <tr data-search="@item.Nom @item.ProjetNom">
             <td class="fw-500">@item.Nom</td>
             <td class="text-muted">@item.ProjetNom</td>
+            <td>
+              <div class="small" style="white-space:nowrap;">
+                @if (item.DateDebut.HasValue && item.DateFin.HasValue) {
+                  <i class="bi bi-calendar3 me-1 text-muted"></i>
+                  @item.DateDebut.Value.ToString("dd/MM/yyyy") <span class="text-muted mx-1">-</span> @item.DateFin.Value.ToString("dd/MM/yyyy")
+                } else {
+                  <span class="text-muted fst-italic">Non définie</span>
+                }
+              </div>
+            </td>
             <td style="min-width:110px">
               <div class="sg-prog-bar-wrap">
                 <div class="sg-prog-bar @RazorHelpers.ProgClass(item.Progression)" style="width:@item.Progression%"></div>
@@ -86,6 +97,8 @@
                   <button type="button" class="btn sg-btn sg-btn-outline btn-sm"
                           data-id="@item.Id" data-nom="@item.Nom" data-projetid="@item.ProjetId"
                           data-lat="@item.Latitude" data-lng="@item.Longitude"
+                          data-datedebut="@(item.DateDebut?.ToString("yyyy-MM-dd"))"
+                          data-datefin="@(item.DateFin?.ToString("yyyy-MM-dd"))"
                           onclick="openEditModal(this)">
                     <i class="bi bi-pencil"></i>
                   </button>
@@ -150,6 +163,16 @@
       <input type="number" name="Longitude" step="0.0001" class="form-control" />
       <span class="text-danger small field-validation-valid" data-valmsg-for="Longitude"></span>
     </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Début de période</label>
+      <input type="date" name="DateDebut" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateDebut"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Fin de période</label>
+      <input type="date" name="DateFin" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateFin"></span>
+    </div>
   @if (canUpload)
   {
     <div class="col-12 mt-4 pt-2 border-top">
@@ -209,6 +232,16 @@
       <label class="form-label text-muted small mb-1">Longitude</label>
       <input type="number" name="Longitude" step="0.0001" class="form-control" />
       <span class="text-danger small field-validation-valid" data-valmsg-for="Longitude"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Début de période</label>
+      <input type="date" name="DateDebut" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateDebut"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Fin de période</label>
+      <input type="date" name="DateFin" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateFin"></span>
     </div>
   <div class="col-12 mt-4 pt-2 border-top">
     <label class="form-label text-muted small mb-2">
@@ -296,6 +329,8 @@ function openEditModal(btn) {
 
   form.querySelector('[name="Latitude"]').value = btn.dataset.lat || '';
   form.querySelector('[name="Longitude"]').value = btn.dataset.lng || '';
+  form.querySelector('[name="DateDebut"]').value = btn.dataset.datedebut || '';
+  form.querySelector('[name="DateFin"]').value = btn.dataset.datefin || '';
   
   document.getElementById('modal-title').innerHTML = '<i class="bi bi-pencil me-2"></i>Modifier zone';
   document.getElementById('sg-modal-overlay').style.display = 'flex';

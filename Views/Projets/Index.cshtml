@@ -49,6 +49,7 @@
         <tr>
           <th>Projet</th>
           <th>Client</th>
+          <th>Période</th>
           <th>Statut</th>
           <th style="min-width:110px">Progression</th>
           <th>Zones</th>
@@ -62,6 +63,16 @@
           <tr data-search="@item.Nom @item.ClientNom" data-status="@item.Statut">
             <td class="fw-500">@item.Nom</td>
             <td class="text-muted">@item.ClientNom</td>
+            <td>
+              <div class="small" style="white-space:nowrap;">
+                @if (item.DateDebut.HasValue && item.DateFin.HasValue) {
+                  <i class="bi bi-calendar3 me-1 text-muted"></i>
+                  @item.DateDebut.Value.ToString("dd/MM/yyyy") <span class="text-muted mx-1">-</span> @item.DateFin.Value.ToString("dd/MM/yyyy")
+                } else {
+                  <span class="text-muted fst-italic">Non définie</span>
+                }
+              </div>
+            </td>
             <td>
               @if (item.Statut == ProjetStatut.EnCours)
               { <span class="badge-status status-online">En cours</span> }
@@ -93,6 +104,8 @@
                   <button type="button" class="btn sg-btn sg-btn-outline btn-sm"
                           data-id="@item.Id" data-nom="@item.Nom" data-statut="@((int)item.Statut)"
                           data-clientid="@item.ClientId"
+                          data-datedebut="@(item.DateDebut?.ToString("yyyy-MM-dd"))"
+                          data-datefin="@(item.DateFin?.ToString("yyyy-MM-dd"))"
                           onclick="openEditModal(this)">
                     <i class="bi bi-pencil"></i>
                   </button>
@@ -177,6 +190,8 @@ function openEditModal(btn) {
   form.querySelector('[name="Id"]').value = btn.dataset.id;
   form.querySelector('[name="Nom"]').value = btn.dataset.nom;
   form.querySelector('[name="Statut"]').value = btn.dataset.statut;
+  form.querySelector('[name="DateDebut"]').value = btn.dataset.datedebut || '';
+  form.querySelector('[name="DateFin"]').value = btn.dataset.datefin || '';
   
   const clientId = btn.dataset.clientid;
   if(clientId) {
@@ -342,6 +357,17 @@ document.querySelectorAll('form[DELETEGUARD]').forEach(form => {
       <span class="text-danger small field-validation-valid" data-valmsg-for="ClientId"></span>
     </div>
 
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Début de période</label>
+      <input type="date" name="DateDebut" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateDebut"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Fin de période</label>
+      <input type="date" name="DateFin" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateFin"></span>
+    </div>
+
     @if (canUpload)
     {
       <div class="col-12 mt-4 pt-2 border-top">
@@ -404,6 +430,17 @@ document.querySelectorAll('form[DELETEGUARD]').forEach(form => {
       <div id="unlock-warning-client" class="alert alert-warning py-1 px-2 mt-2 mb-0 small d-none" style="border-radius: 4px;">
         <i class="bi bi-exclamation-triangle-fill me-1"></i> Attention : Changer l'affectation est une action critique.
       </div>
+    </div>
+
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Début de période</label>
+      <input type="date" name="DateDebut" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateDebut"></span>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label text-muted small mb-1">📅 Fin de période</label>
+      <input type="date" name="DateFin" class="form-control" />
+      <span class="text-danger small field-validation-valid" data-valmsg-for="DateFin"></span>
     </div>
 
     <div class="col-12 mt-4 pt-2 border-top">

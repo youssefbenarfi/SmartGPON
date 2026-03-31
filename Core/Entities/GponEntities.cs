@@ -29,6 +29,8 @@ namespace SmartGPON.Core.Entities
         public int ClientId { get; set; }
         [Required, MaxLength(200)] public string Nom { get; set; } = string.Empty;
         public ProjetStatut Statut { get; set; } = ProjetStatut.EnCours;
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
 
         public decimal Progression { get; set; } = 0;
 
@@ -50,6 +52,8 @@ namespace SmartGPON.Core.Entities
         [Required, MaxLength(200)] public string Nom { get; set; } = string.Empty;
         public decimal? Latitude { get; set; }
         public decimal? Longitude { get; set; }
+        public DateTime? DateDebut { get; set; }
+        public DateTime? DateFin { get; set; }
 
         public decimal Progression { get; set; } = 0;
 
@@ -359,6 +363,27 @@ namespace SmartGPON.Core.Entities
         public TacheStatut Statut { get; set; } = TacheStatut.NonFait;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+        public Zone Zone { get; set; } = null!;
+    }
+
+    // ── PlanningZone ─────────────────────────────────────────
+    public class PlanningZone
+    {
+        public int Id { get; set; }
+        public int ProjetId { get; set; }
+        public int ZoneId { get; set; }
+        public string? GanttJson { get; set; }
+        public string? Description { get; set; }
+        public string? GaussJson { get; set; }
+        public string? PerteJson { get; set; }
+        public string? MarkovJson { get; set; }
+        public string? IaAnalyseJson { get; set; }
+        public DateTime? LastIaCallAt { get; set; }
+        public Guid VersionToken { get; set; } = Guid.NewGuid();
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+        public Projet Projet { get; set; } = null!;
         public Zone Zone { get; set; } = null!;
     }
 }

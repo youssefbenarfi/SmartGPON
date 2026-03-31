@@ -58,6 +58,8 @@ builder.Services.AddScoped<IValidationService, ValidationService>();
 builder.Services.AddScoped<ISplitterService, SplitterService>();
 builder.Services.AddScoped<IAttackSimulationService, AttackSimulationService>();
 builder.Services.AddScoped<IProgressionService, ProgressionService>();
+builder.Services.AddSingleton<SmartGPON.Web.Services.GeminiService>();
+builder.Services.AddScoped<SmartGPON.Web.Services.PlanningZoneService>();
 builder.Services.AddControllersWithViews(options =>
 {
     options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
@@ -139,6 +141,52 @@ using (var scope = app.Services.CreateScope())
             """);
 
         db.Database.SetCommandTimeout(60);
+
+        // ── Colonnes DateDebut/DateFin dans Projets (idempotent) ──────────
+        await db.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='Projets' AND COLUMN_NAME='DateDebut')
+                ALTER TABLE [Projets] ADD [DateDebut] DATETIME2 NULL;
+            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='Projets' AND COLUMN_NAME='DateFin')
+                ALTER TABLE [Projets] ADD [DateFin] DATETIME2 NULL;
+            """);
+
+        // ── Colonnes DateDebut/DateFin dans Zones (idempotent) ───────────
+        await db.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='Zones' AND COLUMN_NAME='DateDebut')
+                ALTER TABLE [Zones] ADD [DateDebut] DATETIME2 NULL;
+            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='Zones' AND COLUMN_NAME='DateFin')
+                ALTER TABLE [Zones] ADD [DateFin] DATETIME2 NULL;
+            """);
+
+        // ── Table PlanningZones (idempotent) ─────────────────────────────
+        await db.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME='PlanningZones')
+            BEGIN
+                CREATE TABLE [PlanningZones] (
+                    [Id]            INT             NOT NULL IDENTITY,
+                    [ProjetId]      INT             NOT NULL,
+                    [ZoneId]        INT             NOT NULL,
+                    [GanttJson]     NVARCHAR(MAX)   NULL,
+                    [Description]   NVARCHAR(MAX)   NULL,
+                    [GaussJson]     NVARCHAR(MAX)   NULL,
+                    [PerteJson]     NVARCHAR(MAX)   NULL,
+                    [MarkovJson]    NVARCHAR(MAX)   NULL,
+                    [IaAnalyseJson] NVARCHAR(MAX)   NULL,
+                    [LastIaCallAt]  DATETIME2       NULL,
+                    [VersionToken]  UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
+                    [CreatedAt]     DATETIME2       NOT NULL DEFAULT GETUTCDATE(),
+                    [UpdatedAt]     DATETIME2       NOT NULL DEFAULT GETUTCDATE(),
+                    CONSTRAINT [PK_PlanningZones] PRIMARY KEY ([Id]),
+                    CONSTRAINT [FK_PlanningZones_Projets] FOREIGN KEY ([ProjetId])
+                        REFERENCES [Projets] ([Id]) ON DELETE NO ACTION,
+                    CONSTRAINT [FK_PlanningZones_Zones] FOREIGN KEY ([ZoneId])
+                        REFERENCES [Zones] ([Id]) ON DELETE NO ACTION,
+                    CONSTRAINT [UQ_PlanningZones_ProjetZone] UNIQUE ([ProjetId], [ZoneId])
+                );
+                CREATE INDEX [IX_PlanningZones_ProjetId] ON [PlanningZones] ([ProjetId]);
+                CREATE INDEX [IX_PlanningZones_ZoneId]   ON [PlanningZones] ([ZoneId]);
+            END
+            """);
 
         // ── Rôles ────────────────────────────────────────────────────────
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
