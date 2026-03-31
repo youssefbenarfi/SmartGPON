@@ -2,30 +2,28 @@
 // SmartGPON — Controllers/PlanningController.cs
 // ============================================================
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartGPON.Core.Enums;
+using SmartGPON.Core.Interfaces;
 using SmartGPON.Infrastructure.Data;
 using SmartGPON.Web.Services;
 
 namespace SmartGPON.Web.Controllers
 {
     [Authorize]
-    public class PlanningController : Controller
+    public class PlanningController : RbacControllerBase
     {
-        private readonly ApplicationDbContext _db;
         private readonly PlanningZoneService _svc;
-        private readonly UserManager<ApplicationUser> _userManager;
 
         public PlanningController(
             ApplicationDbContext db,
-            PlanningZoneService svc,
-            UserManager<ApplicationUser> userManager)
+            IUserProjectAssignmentService assignments,
+            IAuditLogService audit,
+            PlanningZoneService svc)
+            : base(db, assignments, audit)
         {
-            _db = db;
             _svc = svc;
-            _userManager = userManager;
         }
 
         // ── GET /Planning ────────────────────────────────────
@@ -33,14 +31,14 @@ namespace SmartGPON.Web.Controllers
         {
             var ids = await GetAccessibleActiveProjetIdsAsync();
 
-            var projets = await _db.Projets
+            var projets = await Db.Projets
                 .Where(p => ids.Contains(p.Id))
                 .OrderBy(p => p.Client.Nom).ThenBy(p => p.Nom)
                 .Select(p => new { projetId = p.Id, projetNom = p.Nom,
                                    clientId = p.ClientId, clientNom = p.Client.Nom })
                 .ToListAsync();
 
-            var zones = await _db.Zones
+            var zones = await Db.Zones
                 .Where(z => ids.Contains(z.ProjetId))
                 .OrderBy(z => z.Nom)
                 .Select(z => new { projetId = z.ProjetId, id = z.Id, nom = z.Nom })
@@ -64,13 +62,10 @@ namespace SmartGPON.Web.Controllers
         {
             if (projetId <= 0) return Json(new List<object>());
 
-            var userId = _userManager.GetUserId(User) ?? "";
-            bool hasAccess = User.IsInRole("Superviseur") ||
-                await _db.UserProjectAssignments.AnyAsync(
-                    a => a.UserId == userId && a.ProjetId == projetId && a.IsActive);
-            if (!hasAccess) return Json(new List<object>());
+            var accessibleIds = await AccessibleProjetIdsAsync();
+            if (!accessibleIds.Contains(projetId)) return Json(new List<object>());
 
-            var zones = await _db.Zones
+            var zones = await Db.Zones
                 .Where(z => z.ProjetId == projetId)
                 .OrderBy(z => z.Nom)
                 .Select(z => new { id = z.Id, nom = z.Nom })
@@ -82,14 +77,11 @@ namespace SmartGPON.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> LoadZoneCore(int projetId, int zoneId)
         {
-            var userId = _userManager.GetUserId(User) ?? "";
-            bool hasAccess = User.IsInRole("Superviseur") ||
-                await _db.UserProjectAssignments.AnyAsync(
-                    a => a.UserId == userId && a.ProjetId == projetId && a.IsActive);
-            if (!hasAccess)
+            var accessibleIds = await AccessibleProjetIdsAsync();
+            if (!accessibleIds.Contains(projetId))
                 return StatusCode(403, new { error = "acces_refuse", message = "Accès non autorisé à ce projet." });
 
-            var zone = await _db.Zones.FirstOrDefaultAsync(z => z.Id == zoneId && z.ProjetId == projetId);
+            var zone = await Db.Zones.FirstOrDefaultAsync(z => z.Id == zoneId && z.ProjetId == projetId);
             if (zone == null) return NotFound();
 
             if (zone.DateDebut == null || zone.DateFin == null || zone.DateFin <= zone.DateDebut)
@@ -166,21 +158,10 @@ namespace SmartGPON.Web.Controllers
         // ── Helper privé ──────────────────────────────────────
         private async Task<List<int>> GetAccessibleActiveProjetIdsAsync()
         {
-            if (User.IsInRole("Superviseur"))
-                return await _db.Projets
-                    .Where(p => p.Statut != ProjetStatut.Termine)
-                    .Select(p => p.Id)
-                    .ToListAsync();
-
-            var user = await _userManager.GetUserAsync(User);
-            if (user == null) return new List<int>();
-
-            return await _db.UserProjectAssignments
-                .Where(a => a.UserId == user.Id
-                         && a.IsActive
-                         && a.Projet.Statut != ProjetStatut.Termine)
-                .Select(a => a.ProjetId)
-                .Distinct()
+            var allAccessible = await AccessibleProjetIdsAsync();
+            return await Db.Projets
+                .Where(p => allAccessible.Contains(p.Id) && p.Statut != ProjetStatut.Termine)
+                .Select(p => p.Id)
                 .ToListAsync();
         }
     }

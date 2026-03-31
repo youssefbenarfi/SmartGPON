@@ -374,6 +374,11 @@ const ETAT_COLORS = {
 // ════════════════════════════════════════════════════════════════
 const planningData = @Html.Raw(planningDataJson);
 
+// ── DEBUG TEMPORAIRE — à supprimer après diagnostic ──────────
+console.log('[Planning] planningData:', planningData);
+console.log('[Planning] count:', planningData.length);
+if (planningData.length > 0) console.log('[Planning] sample:', JSON.stringify(planningData[0]));
+
 // ── Filtres en cascade ────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', function () {
     const selClient  = document.getElementById('sel-client');
@@ -831,11 +836,10 @@ function ouvrirPopupGauss() {
     const d = analyticsData?.gauss; if (!d) return;
     const ia = analyticsData?.ia;
     document.getElementById('alert-gauss-ia').style.display = ia ? 'none' : 'block';
-    
+
     document.getElementById('gauss-mu').textContent    = `${d.mu} jours`;
     document.getElementById('gauss-sigma').textContent = `${d.sigma} jours`;
     document.getElementById('gauss-prob').textContent  = `${d.probFinDansLesTemps}%`;
-    const ia = analyticsData?.ia;
     if (ia?.commentaire) { document.getElementById('gauss-interp-text').textContent=ia.commentaire; document.getElementById('gauss-interpretation').style.display=''; }
     if (chartGauss) chartGauss.destroy();
     const ctx = document.getElementById('chart-gauss').getContext('2d');
@@ -872,11 +876,10 @@ function ouvrirPopupPerte() {
     const d = analyticsData?.perte; if (!d) return;
     const ia = analyticsData?.ia;
     document.getElementById('alert-perte-ia').style.display = ia ? 'none' : 'block';
-    
+
     document.getElementById('perte-prob').textContent     = `${d.probabiliteRetard}%`;
     document.getElementById('perte-depass').textContent   = `+${d.depassementProbable} jours`;
     document.getElementById('perte-critique').textContent = `+${d.depassementCritique} jours`;
-    const ia = analyticsData?.ia;
     if (ia) {
         const list = [...(ia.facteurNegatif||[]).map(f=>`<div style="padding-bottom:8px;">❌ ${f}</div>`), ...(ia.facteurPositif||[]).map(f=>`<div style="padding-bottom:8px;">✅ ${f}</div>`)].join('');
         if (list) { document.getElementById('perte-facteurs-list').innerHTML=list; document.getElementById('perte-facteurs').style.display=''; }
