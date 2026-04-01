@@ -2,7 +2,11 @@
 
 ## Contexte
 
-SmartGPON est une **application web ASP.NET Core 8.0 MVC** de gestion d'infrastructure réseau GPON (Gigabit Passive Optical Network) / FTTH, conçue pour des opérateurs télécoms algériens. Elle permet de planifier, déployer et superviser des projets de fibre optique avec contrôle d'accès, audit, workflows d'approbation et monitoring de sécurité.
+SmartGPON est une **application web ASP.NET Core 8.0 MVC** de gestion d'infrastructure réseau
+GPON (Gigabit Passive Optical Network) / FTTH, conçue pour des opérateurs télécoms algériens.
+Elle permet de planifier, déployer et superviser des projets de fibre optique avec contrôle
+d'accès, audit, workflows d'approbation, module planning Gantt avec analyse IA (Google Gemini)
+et monitoring de sécurité.
 
 ---
 
@@ -14,8 +18,9 @@ SmartGPON est une **application web ASP.NET Core 8.0 MVC** de gestion d'infrastr
 | **ORM** | Entity Framework Core 8.0 |
 | **Base de données** | SQL Server (connexion locale Windows Auth, `MultipleActiveResultSets=false`) |
 | **Authentification** | ASP.NET Identity (cookies, 8h sliding) |
-| **Frontend** | Bootstrap 5.3.3 + Bootstrap Icons + Vanilla JS |
-| **Charts** | Chart.js 4.4.4 |
+| **Frontend** | Bootstrap 5.3.3 + Bootstrap Icons 1.11.3 + Vanilla JS ES6+ |
+| **Charts** | Chart.js 4.4.4 + date-fns adapter |
+| **IA externe** | Google Gemini 2.0 Flash API (analyse planification) |
 | **Hébergement** | Kestrel (http://localhost:5000) + mode Kiosk Edge |
 | **Langue** | Français uniquement (pas d'i18n) |
 
@@ -25,7 +30,8 @@ SmartGPON est une **application web ASP.NET Core 8.0 MVC** de gestion d'infrastr
 - `Microsoft.EntityFrameworkCore.Tools` 8.0.0
 - `Microsoft.Extensions.Caching.Memory` 8.0.1
 
-**Note :** `MultipleActiveResultSets=false` — volontairement désactivé pour compatibilité avec les transactions EF Core (évite les conflits de result sets multiples sur une même connexion).
+**Note :** `MultipleActiveResultSets=false` — volontairement désactivé pour compatibilité avec
+les transactions EF Core (évite les conflits de result sets multiples sur une même connexion).
 
 ---
 
@@ -33,8 +39,8 @@ SmartGPON est une **application web ASP.NET Core 8.0 MVC** de gestion d'infrastr
 
 ```
 SmartGPON/
-├── Program.cs                          # Point d'entrée, DI, middleware, seed
-├── Controllers/                        # 19 contrôleurs MVC
+├── Program.cs                          # Point d'entrée, DI, middleware, seed, schéma Fibres
+├── Controllers/                        # 23 contrôleurs MVC
 │   ├── RbacControllerBase.cs           # Classe de base (audit, permissions, fichiers)
 │   ├── AccountController.cs            # Login/Logout
 │   ├── HomeController.cs               # Dashboard + Architecture GPON
@@ -48,29 +54,37 @@ SmartGPON/
 │   ├── BoitiersEtageController.cs      # CRUD Boîtiers d'étage
 │   ├── FibresController.cs             # CRUD Fibres optiques — modèle stock zone (Phase A)
 │   ├── SecurityController.cs           # Sécurité (simulations, alertes, OLTs malveillants)
-│   ├── UsersController.cs              # Gestion utilisateurs
+│   ├── UsersController.cs              # Gestion utilisateurs (Superviseur uniquement)
 │   ├── ResourcesController.cs          # Upload/download/suppression fichiers
+│   ├── AssignmentsController.cs        # Affectations utilisateurs/projets
 │   ├── TodoController.cs               # Listes de tâches progression
-│   ├── ApprovalsAuditControllers.cs    # Approbations + journal d'audit
+│   ├── PlanningController.cs           # Gantt + analytics + analyse IA Gemini
+│   ├── ApprovalsController.cs          # Workflow approbations
+│   ├── AuditLogsController.cs          # Journal d'audit (filtres avancés)
 │   ├── NotificationsController.cs      # Notifications temps réel
+│   ├── DevResetController.cs           # Utilitaires développement (masqué prod)
 │   └── ShutdownController.cs           # Arrêt mode kiosk
 ├── Core/
-│   ├── Entities/GponEntities.cs        # 19 entités EF Core
+│   ├── Entities/GponEntities.cs        # 22+ entités EF Core
 │   ├── Enums/Enums.cs                  # Énumérations métier
-│   └── Interfaces/                     # Contrats de services
+│   └── Interfaces/                     # Contrats de services (IGponServices.cs, IRbacServices.cs)
 ├── Infrastructure/
 │   ├── Data/
 │   │   ├── ApplicationDbContext.cs     # DbContext (30+ DbSets)
-│   │   └── DatabaseInitializer.cs      # Initialisation SQL idempotente (alternative aux migrations)
-│   └── Services/                       # Implémentations des services
+│   │   └── DatabaseInitializer.cs      # Initialisation SQL idempotente
+│   └── Services/                       # 11 services d'infrastructure
+├── Services/                           # 3 services applicatifs
+│   ├── GeminiService.cs                # Client API Google Gemini 2.0 Flash
+│   ├── PlanningZoneService.cs          # Orchestration planning (Gantt, analytics, IA)
+│   └── TempUploadCleanupService.cs     # Nettoyage uploads temporaires (IHostedService)
 ├── ViewModels/                         # VMs pour les vues
 ├── Views/                              # 21 dossiers de vues Razor
 ├── ViewComponents/                     # Composants réutilisables
 ├── wwwroot/
 │   ├── css/                            # Design system telecom (NOC v3)
 │   └── js/                             # gpon-fileui.js, gpon-architecture-filters.js
-├── uploads/                            # Stockage fichiers
-└── appsettings.json                    # Configuration
+├── uploads/                            # Stockage fichiers (hors wwwroot)
+└── appsettings.json                    # Configuration (clé Gemini incluse — voir §18)
 ```
 
 ---
@@ -79,71 +93,193 @@ SmartGPON/
 
 ```
 Client
-  └─ Projet (Statut: EnCours | Termine | Suspendu)
+  └─ Projet (Statut: EnCours | Termine | Suspendu, Progression %)
       └─ Zone (coordonnées GPS, Progression %)
-          ├─ OLT (adresse IP, IsTracked=false par défaut)
-          │   ├─ FDT (coordonnées GPS, IsTracked=true)
-          │   │   ├─ Splitter (x8 bâtiments / x64 villas)
-          │   │   ├─ FAT (capacité 8-16, IsTracked=true)
-          │   │   └─ BPI (capacité 4-8, IsTracked=true)
-          │   │       └─ BoitierEtage (étages multiples, IsTracked=true)
+          ├─ OLT (adresse IP, NbrePorts, IsTracked=false par défaut)
+          │   └─ FDT (coordonnées GPS, IsTracked=true)
+          │       ├─ Splitter (TypeSplitter: x8 bâtiments / x64 villas, Quantite)
+          │       ├─ FAT (Capacité 8-16, coordonnées GPS, IsTracked=true)
+          │       └─ BPI (Capacité 4-8, coordonnées GPS, IsTracked=true)
+          │           └─ BoitierEtage (Etage, Capacité, coordonnées GPS, IsTracked=true)
           ├─ Fibre (stock zone — Nom auto: "{coreCount}/{indice}", IsTracked=true par défaut)
-          └─ Chambre (infrastructure souterraine)
+          └─ Chambre (infrastructure souterraine, coordonnées GPS)
 ```
 
-**Note sur BoitierEtage :** La propriété `IsActive` a été supprimée. L'entité utilise uniquement `IsTracked` (default `true`) pour contrôler si l'équipement compte dans le calcul de progression.
+**Note sur BoitierEtage :** La propriété `IsActive` a été supprimée. L'entité utilise uniquement
+`IsTracked` (default `true`) pour contrôler l'inclusion dans le calcul de progression.
 
-**Note sur Fibre (Phase A) :** Modèle "stock zone" — une fibre appartient directement à une Zone (pas de navigation Source/Cible). Champs : `ZoneId`, `TypeFibre` (FO_4=1…FO_144=8), `Indice` (auto-incrémenté par type dans la zone), `Nom` (auto-calculé `"{coreCount}/{indice}"`, ex: `"144/1"`), `Label` (optionnel), `Longueur` (obligatoire > 0), `IsTracked` (default `true`). Index UNIQUE sur `(ZoneId, TypeFibre, Indice)`.
+**Note sur Fibre (Phase A) :** Modèle "stock zone" — une fibre appartient directement à une Zone
+(pas de navigation Source/Cible). Champs : `ZoneId`, `TypeFibre` (FO_4=1…FO_144=8), `Indice`
+(auto-incrémenté par type dans la zone), `Nom` (auto-calculé `"{coreCount}/{indice}"`, ex:
+`"144/1"`), `Label` (optionnel), `Longueur` (obligatoire > 0, en km), `IsTracked` (default
+`true`). Index UNIQUE sur `(ZoneId, TypeFibre, Indice)`.
 
-**Entités complémentaires :**
-- `Validation` — Validation terrain (EnAttente/Valide/Rejete)
-- `Resource` — Fichiers joints (plans, photos, docs)
-- `DeletionRequest` — Workflow suppression fichiers
-- `UserProjectAssignment` — Affectation utilisateur/projet
+**Entités de workflow :**
+- `Validation` — Validation terrain par technicien (EnAttente/Valide/Rejete)
+- `Resource` — Fichiers joints (plans, photos, docs) avec métadonnées
+- `DeletionRequest` — Workflow suppression fichiers (approbation superviseur)
+- `UserProjectAssignment` — Affectation utilisateur/projet (UserId, ProjetId, ZoneId, IsActive)
 - `ApprovalRequest` — Workflow d'approbation actions destructives
-- `AuditLog` — Journal d'audit immuable (Description auto-générée en C#, raison utilisateur non persistée — gap identifié)
-- `NetworkAlert`, `SecurityEvent`, `TrafficCapture`, `MaliciousOlt`, `AttackSimulation` — Module sécurité
-- `TodoListeProjet`, `TodoListeZone` — Suivi de progression
+- `AuditLog` — Journal d'audit immuable (snapshot NomTech/PrenomTech, Description auto-générée,
+  raison utilisateur non persistée — gap identifié)
+
+**Entités planning :**
+- `PlanningZone` — Métadonnées planning par zone : `ProjetId`, `ZoneId`, `GanttJson`,
+  `Description`, `GaussJson`, `PerteJson`, `MarkovJson`, `IaAnalyseJson`, `LastIaCallAt`
+  (cooldown 15 min), `VersionToken` (détection conflits édition simultanée)
+- `TodoListeProjet` — Tâches au niveau projet (ProjetId, ZoneId, Statut)
+- `TodoListeZone` — Tâches au niveau zone (ZoneId, EquipementType, EquipementId, Nom, Statut)
+
+**Entités sécurité :**
+- `NetworkAlert`, `SecurityEvent`, `TrafficCapture`, `MaliciousOlt`, `AttackSimulation`
 
 ---
 
 ## 4. Système RBAC (Contrôle d'Accès)
 
-**3 rôles Identity :**
+### 3 rôles Identity
+
 | Rôle | Accès |
 |------|-------|
-| **Superviseur** | Accès total (admin système) |
-| **Membre** | Accès aux projets assignés uniquement |
-| **Visiteur** | Lecture seule, filtré par ClientId |
+| **Superviseur** | Accès total (admin système) — tous projets, gestion users, approbations |
+| **Membre** | Accès aux projets/zones assignés uniquement — lecture + écriture selon PosteType |
+| **Visiteur** | Lecture seule, filtré par ClientId — ne voit que les projets de son client |
 
-**3 types d'affectation projet :**
-- `ChefProjet` — Chef de projet (gestion complète)
-- `TechTerrain` — Technicien terrain (peut être affecté par zone)
-- `TechDessin` — Technicien dessin
+### PosteTypes des utilisateurs
 
-**Implémentation :** Classe abstraite `RbacControllerBase` fournit `CanWriteAsync()`, `DenyVisiteur()`, `AccessibleProjetIdsAsync()` à tous les contrôleurs.
+| PosteType | Rôle associé | Permissions fichiers |
+|-----------|--------------|----------------------|
+| `Administrateur` | Superviseur | Upload, suppression directe, approbation DeletionRequests |
+| `ChefProjet` | Membre | Upload, suppression directe des fichiers de ses projets |
+| `TechDessin` | Membre | Upload, demande de suppression (DeletionRequest) |
+| `TechTerrain` | Membre | Accès terrain principalement lecture, peut valider équipements |
+| `Lecteur` | Visiteur | Lecture seule |
+
+### Implémentation
+
+Classe abstraite `RbacControllerBase` fournit à tous les contrôleurs :
+- `CurrentUserId` — extrait du ClaimsPrincipal
+- `IsSuperviseur`, `IsVisiteur`, `IsMembre` — helpers rôle
+- `AccessibleProjetIdsAsync()` — filtre les projets selon le rôle
+- `CanWriteAsync(projetId)` — vérifie la permission d'écriture sur un projet
+- `DenyVisiteur()` — interdit les endpoints de modification aux Visiteurs
+- `ProjetIdFromFibreAsync()` — résolution projetId depuis une fibre (symétrie architecturale)
+
+Les boutons Create/Edit/Delete sont masqués côté UI pour les Visiteurs via CSS
+(`display:none !important`).
 
 ---
 
-## 5. Services Métier (11 services DI)
+## 5. Services Métier (14 services DI)
+
+### Services d'infrastructure (`Infrastructure/Services/`)
 
 | Service | Responsabilité |
 |---------|---------------|
 | `DashboardService` | Agrégation métriques équipements par client/projet |
-| `SecurityService` | Alertes réseau, captures trafic, OLTs malveillants |
-| `TreeService` | Arbre topologique réseau pour vue Architecture GPON |
-| `FibreService` | CRUD connexions fibre |
+| `SecurityService` | Alertes réseau, captures trafic, OLTs malveillants (paginé) |
+| `TreeService` | Arbre topologique réseau pour vue Architecture GPON (eager-loaded) |
+| `FibreService` | CRUD fibres optiques (scoped par zone) |
 | `ValidationService` | CRUD validations terrain |
-| `SplitterService` | CRUD splitters optiques |
-| `AttackSimulationService` | Lancement/suivi simulations d'attaque |
-| `ProgressionService` | **Calcul progression** zones/projets + sync todos |
-| `UserProjectAssignmentService` | Gestion RBAC projet-utilisateur |
-| `AuditLogService` | Journal d'audit immuable |
-| `ApprovalService` | Workflow approbation (créer/approuver/rejeter) |
+| `SplitterService` | CRUD splitters optiques (ratios 1:8 et 1:64) |
+| `AttackSimulationService` | Lancement/suivi simulations d'attaque (paginé) |
+| `ProgressionService` | Calcul progression zones/projets + sync TodoListeZone |
+| `UserProjectAssignmentService` | Gestion RBAC projet-utilisateur, filtre accessibilité |
+| `AuditLogService` | Journal d'audit immuable avec snapshot technicien |
+| `ApprovalService` | Workflow approbation (Pending=0 / Approved=1 / Rejected=2) |
+
+### Services applicatifs (`Services/`)
+
+| Service | Responsabilité |
+|---------|---------------|
+| `GeminiService` | Client HTTP vers Google Gemini 2.0 Flash — analyse risques/planification |
+| `PlanningZoneService` | Orchestration planning : Gantt, analytics, IA, version tokens |
+| `TempUploadCleanupService` | Nettoyage fichiers temporaires (IHostedService background) |
 
 ---
 
-## 6. Système de Progression (REV4 "Cascade Absolu")
+## 6. Module Planning & Intelligence Artificielle
+
+### Vue d'ensemble
+
+Le module Planning (`PlanningController` + `PlanningZoneService`) permet de gérer la
+planification Gantt par zone, d'exécuter des analyses statistiques avancées et de solliciter
+une analyse IA via Google Gemini.
+
+### Endpoints PlanningController
+
+| Action | Méthode | Description |
+|--------|---------|-------------|
+| `Index` | GET | Vue principale planning, sélecteur projet/zone |
+| `LoadZoneCore` | GET (AJAX) | Charge Gantt + todos + dates sans analytics |
+| `LoadZoneAnalytics` | GET (AJAX) | Charge Gauss, Perte, Markov, résultat IA (lazy) |
+| `SaveGantt` | POST (AJAX) | Sauvegarde blocs Gantt + détection conflits (VersionToken) |
+| `SaveDescription` | POST (AJAX) | Sauvegarde description zone |
+| `CallIa` | POST (AJAX) | Déclenche analyse Gemini (cooldown 15 min) |
+| `GetZonesByProjet` | GET (AJAX) | Liste des zones d'un projet pour sélecteur |
+
+### Stratégie de chargement (Lazy Analytics)
+
+```
+LoadZoneCore      → Gantt + Todos + DateRange   (rapide, toujours chargé)
+LoadZoneAnalytics → Gauss + Perte + Markov + IaAnalyse  (lazy, sur demande)
+```
+
+Cette séparation minimise le temps de chargement initial de la vue Planning.
+
+### Analytics disponibles
+
+| Analytique | Description |
+|------------|-------------|
+| **Gauss** | Distribution normale des durées de tâches (mean, stddev, courbe) |
+| **Perte** | Analyse de perte/risque par segment du Gantt |
+| **Markov** | Chaînes de Markov pour probabilités de transition des statuts de tâches |
+
+### Détection de conflits (VersionToken)
+
+Chaque `PlanningZone` possède un `VersionToken` (GUID). Lors d'un `SaveGantt` :
+1. Le client envoie le token qu'il a reçu au chargement
+2. Le serveur compare avec le token en base
+3. Si différent → conflit détecté → erreur retournée au client
+4. Si identique → sauvegarde + nouveau token généré
+
+Cela protège les éditions simultanées sans nécessiter de lock pessimiste.
+
+### Intégration IA — GeminiService
+
+**API :** Google Gemini 2.0 Flash
+**Endpoint :** `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent`
+**Timeout :** 30 secondes
+**Cooldown :** 15 minutes entre appels par zone (stocké dans `PlanningZone.LastIaCallAt`)
+
+**Données envoyées à l'IA :**
+- Nom de zone, types et quantités d'équipements
+- Blocs Gantt planifiés (durées, séquences)
+- Tâches Todo (statuts actuels)
+- Description terrain saisie par l'utilisateur
+
+**Protection prompt injection :** le contenu utilisateur est encapsulé dans des tags XML
+sémantiques avant envoi.
+
+**Résultat `IaAnalyseResult` (JSON) :**
+```json
+{
+  "RisqueScore": "1-100",
+  "FacteurPositif": ["item1", "item2"],
+  "FacteurNegatif": ["risque1", "risque2"],
+  "DelaiAjusteDays": 42,
+  "ProbabiliteRetard": "0.0-1.0",
+  "Commentaire": "explication narrative",
+  "GanttAjuste": [{ "Entite": "...", "DebutJour": 0, "DureeJours": 5 }]
+}
+```
+
+**Comportement non-fatal :** un échec Gemini ne bloque pas le Planning — retourne `null`,
+loggé via `ILogger<GeminiService>`. Non configuré = retour null silencieux.
+
+---
+
+## 7. Système de Progression (REV4 "Cascade Absolu")
 
 1. Chaque équipement tracké (`IsTracked=true`) génère une entrée `TodoListeZone`
 2. Les techniciens marquent les tâches : NonFait → EnCours → Termine
@@ -153,26 +289,30 @@ Client
 
 **Équipements trackés par `SyncTodoZone` :** OLT, FDT, FAT, BPI, BoitierEtage, **Fibre** (Phase A)
 **Statut initial :** OLT → `Termine` (pré-installé) ; tous les autres (dont Fibre) → `NonFait`
-**Ordre d'affichage dans la TodoListe :** OLT → FDT → FAT → BPI → BE → Fibre (en dernier, tri custom `TodoController`)
+**Ordre d'affichage dans la TodoListe :** OLT → FDT → FAT → BPI → BE → Fibre (tri custom
+`TodoController`)
 
 ---
 
-## 7. Architecture AJAX Modal Hybride (P24)
+## 8. Architecture AJAX Modal Hybride (P24)
 
 Décision architecturale majeure : les opérations CRUD utilisent un **pattern modale AJAX hybride**.
 
 ### Fonctionnement
 
 1. **Create/Edit** s'ouvrent dans une **modale overlay** (`#sg-modal-overlay` + `.gpon-modal`)
-2. Les formulaires sont des **templates HTML cachés** (`#template-create-*`, `#template-edit-*`) clonés dynamiquement dans `#sg-active-form`
+2. Les formulaires sont des **templates HTML cachés** (`#template-create-*`, `#template-edit-*`)
+   clonés dynamiquement dans `#sg-active-form`
 3. La soumission est interceptée en JS → `fetch()` avec header `X-Requested-With: XMLHttpRequest`
 4. Le contrôleur détecte AJAX et retourne du **JSON** :
    - Succès : `{ success: true }` → reload page
-   - Erreur : `{ success: false, errors: { fieldName: "message" } }` → affichage inline via `data-valmsg-for`
+   - Erreur : `{ success: false, errors: { fieldName: "message" } }` → affichage inline via
+     `data-valmsg-for`
 5. Les champs Edit sont pré-remplis via les `data-*` attributes du bouton déclencheur
 6. L'upload de fichiers est intégré dans la modale (`initFileZone('create-file-zone', 'temp')`)
 
 ### Pattern répliqué dans
+
 - `Views/Projets/Index.cshtml`
 - `Views/Zones/Index.cshtml`
 - `Views/BoitiersEtage/Index.cshtml`
@@ -180,13 +320,14 @@ Décision architecturale majeure : les opérations CRUD utilisent un **pattern m
 
 ---
 
-## 8. Patterns de Suppression (deux niveaux)
+## 9. Patterns de Suppression (deux niveaux)
 
 L'application utilise **deux mécanismes de suppression distincts** :
 
-### 8a. Listener global `_Layout.cshtml` (toutes les entités)
+### 9a. Listener global `_Layout.cshtml` (toutes les entités)
 
-Défini dans `Views/Shared/_Layout.cshtml` (lignes 272-289), ce listener intercepte **tout** formulaire dont l'action contient `/Delete` :
+Défini dans `Views/Shared/_Layout.cshtml`, ce listener intercepte **tout** formulaire dont
+l'action contient `/Delete` :
 
 ```javascript
 document.addEventListener('submit', function(e) {
@@ -199,34 +340,32 @@ document.addEventListener('submit', function(e) {
 });
 ```
 
-Ce listener s'applique à : OLTs, FDTs, FATs, BPIs, BoitiersEtage, Clients — toute entité avec un `<form>` standard de suppression.
+S'applique à : OLTs, FDTs, FATs, BPIs, BoitiersEtage, Clients, Fibres — toute entité avec
+un `<form>` standard de suppression.
 
-### 8b. DELETEGUARD (Zones uniquement)
+### 9b. DELETEGUARD (Zones uniquement)
 
-L'attribut `DELETEGUARD` n'est utilisé que sur `Views/Zones/Index.cshtml`. Son handler JS spécialisé :
+L'attribut `DELETEGUARD` n'est utilisé que sur `Views/Zones/Index.cshtml`. Son handler JS :
 - Appelle `e.stopImmediatePropagation()` pour **bloquer le listener global** (évite le double prompt)
 - Prompt la raison + l'ajoute au FormData (`fd.append('reason', reason.trim())`)
 - Envoie en AJAX avec vérification des ressources associées (`needsConfirmation`)
 - Gère la confirmation en deux étapes si fichiers attachés
 
-`Views/Projets/Index.cshtml` contient aussi un handler `form[DELETEGUARD]` mais **sans prompt de raison** — il gère seulement la confirmation fichiers.
+`Views/Projets/Index.cshtml` contient aussi un handler `form[DELETEGUARD]` mais **sans prompt
+de raison** — il gère uniquement la confirmation fichiers.
 
 ### Point critique : la raison n'est PAS stockée
 
-Le prompt de raison (global et DELETEGUARD) collecte le texte côté frontend, mais **aucun contrôleur ne l'accepte comme paramètre** :
+Le prompt collecte le texte côté frontend, mais **aucun contrôleur ne l'accepte en paramètre** :
 
 ```csharp
-// Tous les Delete ont cette signature — pas de "reason" :
-public async Task<IActionResult> Delete(int id)                        // OLTs, FDTs, FATs, BPIs, etc.
+// Signatures Delete — pas de "reason" :
+public async Task<IActionResult> Delete(int id)                         // OLTs, FDTs, FATs, etc.
 public async Task<IActionResult> Delete(int id, bool confirmed = false) // Projets, Zones
 ```
 
-La `Description` de l'AuditLog est **auto-générée en C#** :
-- `$"Projet supprimé: {p.Nom} · {resources.Count} fichier(s)"`
-- `$"Zone supprimée: {nomZone} · {resCount} fichier(s)"`
-- `$"OLT supprimé: {o.Nom}"`, etc.
-
-**La saisie utilisateur est collectée mais jamais persistée** — c'est un gap fonctionnel à combler.
+La `Description` de l'AuditLog est **auto-générée en C#** — la saisie utilisateur est collectée
+mais jamais persistée. **Gap fonctionnel à combler.**
 
 ### Redirect sans filtre
 
@@ -234,94 +373,111 @@ Après suppression → `RedirectToAction(nameof(Index))` sans conserver les filt
 
 ### Transaction sécurisée (Projets/Zones)
 
-Pour les entités avec ressources : `ExecutionStrategy` + transaction explicite. La suppression physique des fichiers se fait APRÈS le `SaveChanges()` réussi.
+Pour les entités avec ressources : `ExecutionStrategy` + transaction explicite. La suppression
+physique des fichiers se fait APRÈS le `SaveChanges()` réussi.
 
 ---
 
-## 9. DatabaseInitializer — Alternative aux Migrations EF
+## 10. DatabaseInitializer — Alternative aux Migrations EF
 
 **Fichier :** `Infrastructure/Data/DatabaseInitializer.cs`
 
-Au lieu d'utiliser les migrations EF Core, le schéma est géré via des **commandes SQL brutes idempotentes** exécutées au démarrage (`Program.cs` → `DatabaseInitializer.InitializeAsync(db)`).
+Au lieu des migrations EF Core, le schéma est géré via des **commandes SQL brutes idempotentes**
+exécutées au démarrage (`Program.cs` → `DatabaseInitializer.InitializeAsync(db)`).
 
 ### Stratégie
 
 1. `db.Database.EnsureCreated()` crée le schéma initial depuis les entités EF
-2. `DatabaseInitializer` applique des **ALTER TABLE** conditionnels (`IF NOT EXISTS`) pour :
+2. `DatabaseInitializer` applique des **ALTER TABLE** conditionnels (`IF NOT EXISTS`) :
 
 | Méthode | Action |
 |---------|--------|
 | `AddClientContactColumns()` | Ajoute Representateur, Tel, Email aux Clients |
-| `AddIsTrackedColumns()` | Ajoute `IsTracked` bit sur Olts (DEFAULT 0), Fdts/Fats/Bpis/BoitiersEtage (DEFAULT 1) |
+| `AddIsTrackedColumns()` | Ajoute `IsTracked` bit sur Olts (DEFAULT 0), Fdts/Fats/Bpis/BE (DEFAULT 1) |
 | `AddResourceMetadataColumns()` | Ajoute UploadedByUserId, UploadedAt, FileSize, FileExtension, ContentType |
 | `CreateDeletionRequestsTable()` | Crée la table DeletionRequests avec FK et index |
 | `AddProjetProgression()` | Ajoute Progression decimal(5,2) aux Projets |
 | `AddZoneProgression()` | Ajoute Progression decimal(5,2) aux Zones |
 | `CreateTodoListeProjetTable()` | Crée table avec FK CASCADE sur ProjetId |
 | `CreateTodoListeZoneTable()` | Crée table avec FK CASCADE sur ZoneId + index composites |
+| `CreatePlanningZonesTable()` | Crée table PlanningZones avec FK, VersionToken, champs IA |
 
-### Avantages de cette approche
+### Avantages
+
 - Pas de dossier Migrations à maintenir
 - Chaque ajout est idempotent (safe à relancer)
-- Schéma initial propre via EF + évolutions via SQL contrôlé
+- Schéma initial propre via EF + évolutions contrôlées via SQL
 - Adapté à un déploiement monoposte sans processus de migration complexe
 
 ### Cas spécial Phase A — Table Fibres (Program.cs)
 
-Lors de l'ajout du nouveau schéma Fibre (suppression Source/Cible, ajout Indice/Label/IsTracked), `EnsureCreated()` ne pouvant pas modifier une table existante ni recréer une table manquante sur une DB déjà existante, la gestion du schéma Fibres est faite directement dans `Program.cs` (avant `EnsureCreated()`) :
+Lors de l'ajout du nouveau schéma Fibre (suppression Source/Cible, ajout Indice/Label/IsTracked),
+`EnsureCreated()` ne pouvant pas modifier une table existante, la gestion du schéma Fibres est
+faite directement dans `Program.cs` (avant `EnsureCreated()`) :
 
-```csharp
-// 1. DROP si ancien schéma détecté (idempotent)
-IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='Fibres' AND COLUMN_NAME='SourceEquipementType')
+```sql
+-- 1. DROP si ancien schéma détecté (idempotent)
+IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+           WHERE TABLE_NAME='Fibres' AND COLUMN_NAME='SourceEquipementType')
     DROP TABLE Fibres
 
-// 2. CREATE si manquante (couvre DB existante après DROP ou première install)
+-- 2. CREATE si manquante
 IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME='Fibres')
     CREATE TABLE [Fibres] (...) + index ZoneId + UNIQUE (ZoneId, TypeFibre, Indice)
 ```
 
-**Règle générale établie :** Pour tout nouveau schéma incompatible avec `EnsureCreated`, utiliser ce pattern DROP conditionnel + CREATE TABLE idempotent dans `Program.cs`, jamais d'ALTER TABLE.
+**Règle générale établie :** Pour tout schéma incompatible avec `EnsureCreated`, utiliser ce
+pattern DROP conditionnel + CREATE TABLE idempotent dans `Program.cs`, jamais d'ALTER TABLE.
 
 ---
 
-## 10. Convention AuditLog
+## 11. Convention AuditLog
 
-Le champ `AuditLog.Description` (Required, max 2000 chars) est **auto-généré en C#** pour chaque action :
+Le champ `AuditLog.Description` (Required, max 2000 chars) est **auto-généré en C#** :
 
 - **Create** : `"Projet créé: {Nom}"`
 - **Update** : `"Projet modifié: {Nom}"`
 - **Delete** : `"Projet supprimé: {Nom} · {N} fichier(s)"`
-- **DeleteWithFiles** : ActionType distinct pour tracer les suppressions avec fichiers associés
+- **DeleteWithFiles** : ActionType distinct pour les suppressions avec fichiers associés
 
-**Important :** La Description ne contient PAS la raison saisie par l'utilisateur lors du prompt de suppression (voir section 8 — gap fonctionnel).
+**Important :** La Description ne contient PAS la raison saisie par l'utilisateur lors du
+prompt de suppression (voir §9 — gap fonctionnel).
 
-Le `AuditLog` inclut un **snapshot technicien** (`NomTech`, `PrenomTech`) pour conserver l'identité même si le compte utilisateur est supprimé (FK SetNull).
+Le `AuditLog` inclut un **snapshot technicien** (`NomTech`, `PrenomTech`) pour conserver
+l'identité même si le compte est supprimé ultérieurement (FK SetNull).
 
 ---
 
-## 11. Gestion de Fichiers
+## 12. Gestion de Fichiers
 
 - **Upload temporaire** : `/uploads/temp/{sessionGuid}/` (max 20 fichiers, 200 Mo)
 - **Stockage final** : `/uploads/projets/{projetId}/` ou `.../zones/{zoneId}/`
 - **Suppression** : Workflow `DeletionRequest` → approbation superviseur → suppression physique
-- **Types autorisés** : images, PDF, Word, PowerPoint, Excel, DWG (CAD)
+- **Types autorisés** : images (jpg/png/gif/bmp/webp/tiff/svg), PDF, Word, PowerPoint, Excel,
+  DWG (CAD)
 - **Taille max** : 50 Mo par fichier
+- **Stockage hors wwwroot** : empêche l'accès direct par URL
 
 ---
 
-## 12. Module Sécurité
+## 13. Module Sécurité
 
-- **Alertes réseau** : 3 niveaux (Info/Warning/Critical)
-- **Détection OLTs malveillants** : Entité `MaliciousOlt` + vue dédiée
-- **Simulations d'attaque** : Niveaux de risque (Faible/Moyen/Élevé/Critique)
-- **Captures trafic** : Enregistrement snapshots réseau
-- **Événements sécurité** : Journalisation SecurityEvent
+- **Alertes réseau** : 3 niveaux (Info / Warning / Critical), entité `NetworkAlert`
+- **Détection OLTs malveillants** : Entité `MaliciousOlt` (OltId, Reason, DetectedAt)
+- **Simulations d'attaque** : Niveaux de risque (Faible/Moyen/Élevé/Critique), entité
+  `AttackSimulation` (statuts : Pending / Running / Completed)
+- **Captures trafic** : Snapshots réseau (`TrafficCapture`)
+- **Événements sécurité** : Journalisation `SecurityEvent`
+
+Le `SecurityController` fournit des vues dédiées : dashboard général, liste simulations,
+formulaire lancement simulation, vue OLTs malveillants, vue alertes.
 
 ---
 
-## 13. Frontend — Design System Télécom
+## 14. Frontend — Design System Télécom
 
 **Thème "NOC v3"** avec variables CSS :
+
 ```css
 --color-telecom-blue: #1e3a8a    /* Primaire */
 --color-fiber-orange: #ea580c    /* Accent */
@@ -330,55 +486,71 @@ Le `AuditLog` inclut un **snapshot technicien** (`NomTech`, `PrenomTech`) pour c
 --color-status-warning: #f59e0b  /* Avertissement */
 ```
 
-**Composants UI :** Topbar + Sidebar collapsible + Modales AJAX hybrides + Tables filtrables + Badges statut + Barres de progression + Dark mode (localStorage)
+**Composants UI :**
+- Topbar + Sidebar collapsible
+- Modales AJAX hybrides (pattern P24)
+- Tables filtrables
+- Badges statut
+- Barres de progression
+- Dark mode (localStorage)
+- Charts.js pour analytics (distribution Gauss, Markov)
 
-**JavaScript :**
-- `gpon-fileui.js` — Système d'upload drag-and-drop avec modes temp/ajax
+**JavaScript statique :**
+- `gpon-fileui.js` — Système d'upload drag-and-drop (modes temp/ajax)
 - `gpon-architecture-filters.js` — Filtrage de l'arbre d'architecture GPON
 
+**JavaScript inline (par vue) :** AJAX, gestion formulaires, thème, sidebar, Chart.js.
+Pas de framework JS — Vanilla ES6+ uniquement.
+
 ---
 
-## 14. Mode Kiosk
+## 15. Mode Kiosk
 
-- Lancement automatique de Edge en plein écran
+- Lancement automatique de Edge en plein écran au démarrage de l'application
 - Profil isolé dans `%TEMP%\SmartGPON_Kiosk`
 - Gestion des processus zombies (nettoyage PowerShell)
-- Bouton d'arrêt dans la topbar (ShutdownController)
-- Conçu pour terminaux terrain dédiés
+- Bouton d'arrêt dans la topbar (`ShutdownController`)
+- Conçu pour terminaux terrain dédiés (pas de navigation libre)
 
 ---
 
-## 15. Données de Test (Seed)
+## 16. Données de Test (Seed)
 
-**4 utilisateurs :**
-- `admin@smartgpon.local` / `Admin@123456` — Superviseur
-- `chef@smartgpon.local` / `Chef@123456` — Membre + ChefProjet
-- `dessin@smartgpon.local` / `Dessin@123456` — Membre + TechDessin
-- `visiteur@smartgpon.local` / `Visit@123456` — Visiteur
+**4 utilisateurs créés au premier démarrage :**
 
-**Données métier :** 3 clients (Algérie Télécom, Mobilis, Djezzy Fibre), 3 projets, 5 zones, 4 OLTs, 5 FDTs, 5 FATs, 5 BPIs avec affectations RBAC.
+| Email | Mot de passe | Rôle / PosteType |
+|-------|-------------|-----------------|
+| `admin@smartgpon.local` | `Admin@123456` | Superviseur / Administrateur |
+| `chef@smartgpon.local` | `Chef@123456` | Membre / ChefProjet |
+| `dessin@smartgpon.local` | `Dessin@123456` | Membre / TechDessin |
+| `visiteur@smartgpon.local` | `Visit@123456` | Visiteur / Lecteur |
+
+**Données métier seed :** 3 clients (Algérie Télécom, Mobilis, Djezzy Fibre), 3 projets,
+5 zones, 4 OLTs, 5 FDTs, 5 FATs, 5 BPIs avec affectations RBAC complètes.
 
 ---
 
-## 16. Phase A — Interface Fibres Optiques (implémentée)
+## 17. Phase A — Interface Fibres Optiques (implémentée)
 
 ### Objectif
 
-Ajouter une interface CRUD complète pour les **Lignes Fibre Optique** dans le modèle "stock zone" : chaque fibre appartient directement à une Zone, avec nommage automatique `{coreCount}/{indice}` (ex: `"144/1"`, `"24/3"`).
+Ajouter une interface CRUD complète pour les **Lignes Fibre Optique** dans le modèle "stock zone"
+: chaque fibre appartient directement à une Zone, avec nommage automatique `{coreCount}/{indice}`
+(ex: `"144/1"`, `"24/3"`).
 
 ### Fichiers modifiés / créés
 
 | Fichier | Action | Détail |
 |---------|--------|--------|
 | `Core/Entities/GponEntities.cs` | Modifié | Nouvelle entité Fibre (suppression Source/Cible, ajout Indice/Label/IsTracked) |
-| `Infrastructure/Data/ApplicationDbContext.cs` | Modifié | Config EF : suppression conversions Source/Cible, ajout index UNIQUE (ZoneId, TypeFibre, Indice) |
+| `Infrastructure/Data/ApplicationDbContext.cs` | Modifié | Config EF : index UNIQUE (ZoneId, TypeFibre, Indice) |
 | `Program.cs` | Modifié | DROP conditionnel + CREATE TABLE Fibres avant EnsureCreated |
-| `ViewModels/ViewModels.cs` | Modifié | 3 VMs remplacés — FibreCreateVM (sans Nom), FibreUpdateVM, FibreDisplayVM |
-| `Controllers/RbacControllerBase.cs` | Modifié | Ajout `ProjetIdFromFibreAsync()` (symétrie architecturale) |
+| `ViewModels/ViewModels.cs` | Modifié | 3 VMs : FibreCreateVM (sans Nom), FibreUpdateVM, FibreDisplayVM |
+| `Controllers/RbacControllerBase.cs` | Modifié | Ajout `ProjetIdFromFibreAsync()` |
 | `Controllers/FibresController.cs` | Créé | CRUD complet : Index, GET/POST Create, GET/POST Edit, POST Delete |
 | `Views/Fibres/Index.cshtml` | Créé | Vue AJAX Modal Hybride (pattern OLTs) |
 | `Infrastructure/Services/ProgressionService.cs` | Modifié | Fibres ajoutées dans `SyncTodoZone` |
-| `Controllers/TodoController.cs` | Modifié | Fibres chargées dans `GetTodoZone` + tri custom (Fibre en dernier) |
+| `Controllers/TodoController.cs` | Modifié | Fibres chargées dans `GetTodoZone` + tri custom |
 | `Views/Shared/_Layout.cshtml` | Modifié | Lien Fibres dans sidebar (icône `bi-bezier2`) |
 | `Views/Zones/Index.cshtml` | Modifié | Bouton accès Fibres filtré par zone |
 
@@ -393,10 +565,14 @@ Ajouter une interface CRUD complète pour les **Lignes Fibre Optique** dans le m
 
 ---
 
-## 17. Points d'Attention / Axes d'Amélioration
+## 18. Points d'Attention / Axes d'Amélioration
 
 | Catégorie | Constat |
 |-----------|---------|
+| **Gap fonctionnel** | Raison de suppression saisie par l'utilisateur jamais persistée dans l'AuditLog |
+| **Gap UX** | Filtres de recherche non préservés après une suppression (`RedirectToAction(Index)`) |
+| **Sécurité config** | `GeminiApiKey` en clair dans `appsettings.json` — à migrer vers variable d'environnement ou secrets manager |
+| **Credentials seed** | Mots de passe seed faibles (`Admin@123456`) — à changer immédiatement en production |
 | **Tests** | Aucun test unitaire ni d'intégration (pas de projet .Tests) |
 | **CI/CD** | Aucun pipeline (pas de Dockerfile, pas de GitHub Actions) |
 | **Migrations** | Pas d'EF Migrations — schéma via `EnsureCreated` + `DatabaseInitializer` SQL idempotent |
@@ -404,22 +580,31 @@ Ajouter une interface CRUD complète pour les **Lignes Fibre Optique** dans le m
 | **HTTPS** | Serveur en HTTP uniquement (localhost:5000) |
 | **API REST** | Pas d'API séparée — MVC server-rendered + endpoints AJAX modaux |
 | **Scalabilité** | SQL Server local, pas de cache distribué, session en mémoire |
-| **Sécurité auth** | Mots de passe de seed faibles, pas de 2FA |
-| **Documentation** | Bonne documentation interne (3 fichiers .md de référence) |
+| **2FA** | Authentification à facteur unique uniquement |
 
 ---
 
 ## Résumé
 
-SmartGPON est une application **monolithique MVC robuste et fonctionnelle** pour la gestion de déploiements FTTH/GPON. Elle couvre l'ensemble du cycle de vie : de la planification des projets à l'installation terrain, avec :
+SmartGPON est une application **monolithique MVC robuste et fonctionnelle** pour la gestion de
+déploiements FTTH/GPON. Elle couvre l'ensemble du cycle de vie : de la planification des projets
+à l'installation terrain, avec :
 
 - **Architecture AJAX Modal hybride** (P24) pour un UX fluide sans rechargement de page
-- **Suppression à deux niveaux** : listener global `_Layout` (toutes entités) + DELETEGUARD spécialisé (Zones), avec un gap sur la persistance de la raison utilisateur
-- **DatabaseInitializer + Program.cs** comme alternative pragmatique aux migrations EF Core (pattern DROP conditionnel + CREATE TABLE idempotent)
-- **Système de progression REV4** "Cascade Absolu" automatisé — 6 types d'équipements trackés (OLT, FDT, FAT, BPI, BoitierEtage, Fibre)
-- **RBAC granulaire** à 3 niveaux (rôles Identity + affectations projet)
-- **Audit immuable** avec snapshots technicien et descriptions auto-générées (raison utilisateur non persistée — gap identifié)
+- **Suppression à deux niveaux** : listener global `_Layout` + DELETEGUARD spécialisé (Zones),
+  avec un gap sur la persistance de la raison utilisateur
+- **DatabaseInitializer + Program.cs** comme alternative pragmatique aux migrations EF Core
+  (pattern DROP conditionnel + CREATE TABLE idempotent)
+- **Système de progression REV4** "Cascade Absolu" — 6 types d'équipements trackés
+  (OLT, FDT, FAT, BPI, BoitierEtage, Fibre)
+- **RBAC granulaire** à 3 niveaux (rôles Identity + PosteType + affectations projet)
+- **Module Planning & IA** (dernier ajout) : Gantt par zone, analytics statistiques
+  (Gauss/Markov/Perte), intégration Google Gemini 2.0 Flash avec cooldown, détection de
+  conflits par VersionToken
+- **Audit immuable** avec snapshots technicien et descriptions auto-générées
 - **Module sécurité** avec simulations d'attaque et détection OLTs malveillants
-- **Phase A (Fibres)** — Interface CRUD stock zone avec auto-naming, IsTracked, intégration TodoListe
+- **Phase A (Fibres)** — Interface CRUD stock zone avec auto-naming, IsTracked,
+  intégration TodoListe
 
-L'application est optimisée pour un déploiement en mode kiosk sur des postes terrain dans un contexte télécom algérien.
+L'application est optimisée pour un déploiement en mode kiosk sur des postes terrain dans un
+contexte télécom algérien.
