@@ -300,6 +300,24 @@ namespace SmartGPON.Web.Controllers
                 Db.DeletionRequests.Add(req);
                 await Db.SaveChangesAsync();
                 await LogAsync(projetId, "RequestDelete", "Resource", id, $"Demande suppression: {resource.NomFichier}");
+                try
+                {
+                    var chefIds = await (
+                        from a in Db.UserProjectAssignments
+                        join u in Db.Users on a.UserId equals u.Id
+                        where a.ProjetId == projetId && a.IsActive && u.IsActive
+                           && u.PosteType == PosteType.ChefProjet
+                        select u.Id).Distinct().ToListAsync();
+                    var adminIds = await Db.Users
+                        .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                        .Select(u => u.Id).ToListAsync();
+                    var reviewerIds = chefIds.Union(adminIds).Where(uid => uid != CurrentUserId).Distinct();
+                    await _notifSvc.SendToManyAsync(reviewerIds,
+                        "Demande de suppression",
+                        $"Le fichier \"{resource.NomFichier}\" est en attente d'approbation de suppression.",
+                        entityType: "DeletionRequest", entityId: req.Id);
+                }
+                catch { /* non bloquant */ }
                 TempData["Success"] = "Demande de suppression envoyée.";
             }
             else
@@ -544,6 +562,24 @@ namespace SmartGPON.Web.Controllers
                 Db.DeletionRequests.Add(req);
                 await Db.SaveChangesAsync();
                 await LogAsync(r.ProjetId, "RequestDeleteAjax", "Resource", id, $"Demande suppression AJAX: {r.NomFichier}");
+                try
+                {
+                    var chefIds = await (
+                        from a in Db.UserProjectAssignments
+                        join u in Db.Users on a.UserId equals u.Id
+                        where a.ProjetId == r.ProjetId && a.IsActive && u.IsActive
+                           && u.PosteType == PosteType.ChefProjet
+                        select u.Id).Distinct().ToListAsync();
+                    var adminIds = await Db.Users
+                        .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                        .Select(u => u.Id).ToListAsync();
+                    var reviewerIds = chefIds.Union(adminIds).Where(uid => uid != CurrentUserId).Distinct();
+                    await _notifSvc.SendToManyAsync(reviewerIds,
+                        "Demande de suppression",
+                        $"Le fichier \"{r.NomFichier}\" est en attente d'approbation de suppression.",
+                        entityType: "DeletionRequest", entityId: req.Id);
+                }
+                catch { /* non bloquant */ }
                 return Json(new { success = true, requestedDeletion = true });
             }
 

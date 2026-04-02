@@ -235,7 +235,7 @@ namespace SmartGPON.Web.Controllers
 
                 if (needsApproval)
                 {
-                    await _approvalSvc.CreateAsync(new ApprovalRequest
+                    var approvalReq1 = await _approvalSvc.CreateAsync(new ApprovalRequest
                     {
                         ProjetId = vm.ProjetId,
                         RequestedByUserId = CurrentUserId,
@@ -245,6 +245,17 @@ namespace SmartGPON.Web.Controllers
                     });
                     await LogAsync(vm.ProjetId, "ApprovalRequest", "Assignment", null,
                         $"Demande d'affectation Chef envoyée pour {targetUser.FirstName} {targetUser.LastName}");
+                    try
+                    {
+                        var adminIds = await Db.Users
+                            .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                            .Select(u => u.Id).ToListAsync();
+                        await _notifSvc.SendToManyAsync(adminIds,
+                            "Demande d'approbation",
+                            $"Affectation d'un chef sur le projet #{vm.ProjetId} attend votre approbation.",
+                            entityType: "Approval", entityId: approvalReq1.Id);
+                    }
+                    catch { /* non bloquant */ }
                     return Json(new { success = true, pendingApproval = true, message = "Demande d'affectation envoyée pour approbation." });
                 }
             }
@@ -317,7 +328,7 @@ namespace SmartGPON.Web.Controllers
 
                 if (needsApproval)
                 {
-                    await _approvalSvc.CreateAsync(new ApprovalRequest
+                    var approvalReq2 = await _approvalSvc.CreateAsync(new ApprovalRequest
                     {
                         ProjetId = vm.ProjetId,
                         RequestedByUserId = CurrentUserId,
@@ -327,6 +338,17 @@ namespace SmartGPON.Web.Controllers
                     });
                     await LogAsync(vm.ProjetId, "ApprovalRequest", "Assignment", null,
                         $"Demande d'affectations (lots) Chef envoyée pour {targetUser.FirstName} {targetUser.LastName}");
+                    try
+                    {
+                        var adminIds = await Db.Users
+                            .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                            .Select(u => u.Id).ToListAsync();
+                        await _notifSvc.SendToManyAsync(adminIds,
+                            "Demande d'approbation",
+                            $"Affectation (lots) d'un chef sur le projet #{vm.ProjetId} attend votre approbation.",
+                            entityType: "Approval", entityId: approvalReq2.Id);
+                    }
+                    catch { /* non bloquant */ }
                     return Json(new { success = true, pendingApproval = true, message = "Demande d'affectations envoyée pour approbation." });
                 }
             }
@@ -414,7 +436,7 @@ namespace SmartGPON.Web.Controllers
 
                 if (needsApproval)
                 {
-                    await _approvalSvc.CreateAsync(new ApprovalRequest
+                    var approvalReq3 = await _approvalSvc.CreateAsync(new ApprovalRequest
                     {
                         ProjetId = a.ProjetId,
                         RequestedByUserId = CurrentUserId,
@@ -422,6 +444,17 @@ namespace SmartGPON.Web.Controllers
                         ActionType = $"Delete:{id}",
                         Status = 0
                     });
+                    try
+                    {
+                        var adminIds = await Db.Users
+                            .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                            .Select(u => u.Id).ToListAsync();
+                        await _notifSvc.SendToManyAsync(adminIds,
+                            "Demande d'approbation",
+                            $"Suppression d'affectation d'un chef sur le projet #{a.ProjetId} attend votre approbation.",
+                            entityType: "Approval", entityId: approvalReq3.Id);
+                    }
+                    catch { /* non bloquant */ }
                     return Json(new { success = true, pendingApproval = true, message = "Demande de suppression envoyée pour approbation." });
                 }
             }

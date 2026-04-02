@@ -127,10 +127,16 @@ namespace SmartGPON.Infrastructure.Services
                         select u.Id
                     ).Distinct().ToListAsync();
 
-                    foreach (var chefId in chefIds)
+                    var adminIds = await _db.Users
+                        .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                        .Select(u => u.Id).ToListAsync();
+
+                    var recipients = chefIds.Union(adminIds).Distinct();
+
+                    foreach (var recipientId in recipients)
                     {
                         await SendAsync(
-                            chefId,
+                            recipientId,
                             "Notification lue",
                             $"L'utilisateur a lu la notification d'affectation #{n.EntityId}.",
                             isAcknowledgement: true);

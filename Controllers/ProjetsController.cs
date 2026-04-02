@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SmartGPON.Core.Enums;
 using SmartGPON.Core.Interfaces;
 using SmartGPON.Infrastructure.Data;
 using SmartGPON.Web.ViewModels;
@@ -134,7 +135,12 @@ namespace SmartGPON.Web.Controllers
                     var assignedUserIds = await Db.UserProjectAssignments
                         .Where(a => a.ProjetId == p.Id && a.IsActive)
                         .Select(a => a.UserId).Distinct().ToListAsync();
-                    await _notifSvc.SendToManyAsync(assignedUserIds,
+                    var adminIds = await Db.Users
+                        .Where(u => u.PosteType == PosteType.Administrateur && u.IsActive)
+                        .Select(u => u.Id).ToListAsync();
+                    var recipientIds = assignedUserIds.Union(adminIds)
+                        .Where(uid => uid != CurrentUserId).Distinct();
+                    await _notifSvc.SendToManyAsync(recipientIds,
                         "Statut projet modifié",
                         $"Le projet \"{p.Nom}\" est passé au statut '{p.Statut}'.",
                         entityType: "Projet", entityId: p.Id);
