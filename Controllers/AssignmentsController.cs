@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using SmartGPON.Core.Entities;
 using SmartGPON.Core.Enums;
 using SmartGPON.Core.Interfaces;
@@ -19,17 +20,23 @@ namespace SmartGPON.Web.Controllers
     {
         private readonly UserManager<ApplicationUser> _userMgr;
         private readonly IApprovalService _approvalSvc;
+        private readonly INotificationService _notifSvc;
+        private readonly ILogger<AssignmentsController> _logger;
 
         public AssignmentsController(
             ApplicationDbContext db,
             IUserProjectAssignmentService assignments,
             IAuditLogService audit,
             UserManager<ApplicationUser> userMgr,
-            IApprovalService approvalSvc)
+            IApprovalService approvalSvc,
+            INotificationService notifSvc,
+            ILogger<AssignmentsController> logger)
             : base(db, assignments, audit)
         {
-            _userMgr = userMgr;
+            _userMgr     = userMgr;
             _approvalSvc = approvalSvc;
+            _notifSvc    = notifSvc;
+            _logger      = logger;
         }
 
         // ── INDEX ────────────────────────────────────────────────
@@ -261,6 +268,19 @@ namespace SmartGPON.Web.Controllers
             await LogAsync(vm.ProjetId, "Create", "Assignment", assignment.Id,
                 $"Affectation créée: {targetUser.FirstName} {targetUser.LastName} → Projet {vm.ProjetId}");
 
+            try
+            {
+                var zoneName = vm.ZoneId.HasValue
+                    ? (await Db.Zones.FindAsync(vm.ZoneId.Value))?.Nom
+                    : null;
+                var context = zoneName != null ? $"zone \"{zoneName}\"" : $"projet {vm.ProjetId}";
+                await _notifSvc.SendAsync(vm.UserId,
+                    "Nouvelle affectation",
+                    $"Vous avez été affecté à la {context}.",
+                    entityType: "Assignment", entityId: assignment.Id);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Notification AssignmentCreate failed"); }
+
             return Json(new { success = true });
         }
         
@@ -406,9 +426,20 @@ namespace SmartGPON.Web.Controllers
                 }
             }
 
+            var deletedUserId  = a.UserId;
+            var deletedProjetId = a.ProjetId;
             Db.UserProjectAssignments.Remove(a);
             await Db.SaveChangesAsync();
-            await LogAsync(a.ProjetId, "Delete", "Assignment", id, $"Affectation supprimée (Id={id})");
+            await LogAsync(deletedProjetId, "Delete", "Assignment", id, $"Affectation supprimée (Id={id})");
+
+            try
+            {
+                await _notifSvc.SendAsync(deletedUserId,
+                    "Affectation supprimée",
+                    "Votre affectation au projet a été retirée.",
+                    entityType: "Assignment", entityId: id);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Notification AssignmentDelete failed"); }
 
             return Json(new { success = true });
         }

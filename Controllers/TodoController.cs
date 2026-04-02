@@ -16,9 +16,10 @@ namespace SmartGPON.Web.Controllers
     public class TodoController : RbacControllerBase
     {
         private readonly IProgressionService _prog;
+        private readonly INotificationService _notifSvc;
 
-        public TodoController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au, IProgressionService prog)
-            : base(db, a, au) { _prog = prog; }
+        public TodoController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au, IProgressionService prog, INotificationService notifSvc)
+            : base(db, a, au) { _prog = prog; _notifSvc = notifSvc; }
 
         // ── Calcul CanUpdate (A3) ────────────────────────────
         private async Task<bool> CanUpdateAsync()
@@ -232,6 +233,17 @@ namespace SmartGPON.Web.Controllers
             }
 
             var zone = await Db.Zones.FindAsync(todo.ZoneId);
+            try
+            {
+                var assignedUserIds = await Db.UserProjectAssignments
+                    .Where(a => a.ZoneId == todo.ZoneId && a.IsActive && a.UserId != CurrentUserId)
+                    .Select(a => a.UserId).Distinct().ToListAsync();
+                await _notifSvc.SendToManyAsync(assignedUserIds,
+                    "Statut zone mis à jour",
+                    $"La zone \"{zone?.Nom ?? todo.ZoneId.ToString()}\" a changé de statut.",
+                    entityType: "Zone", entityId: todo.ZoneId);
+            }
+            catch { /* non bloquant */ }
             return Json(new { success = true, progression = zone?.Progression ?? 0m });
         }
 

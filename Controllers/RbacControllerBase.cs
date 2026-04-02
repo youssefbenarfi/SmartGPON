@@ -43,6 +43,13 @@ namespace SmartGPON.Web.Controllers
                     unreadCount += await Db.ApprovalRequests.CountAsync(r => r.Status == 0 && projetIds.Contains(r.ProjetId));
                 }
                 ViewBag.UnreadAlerts = unreadCount;
+
+                if (!string.IsNullOrEmpty(CurrentUserId))
+                {
+                    var notifSvc = HttpContext.RequestServices.GetService<INotificationService>();
+                    if (notifSvc != null)
+                        ViewBag.NotifUnreadCount = await notifSvc.GetUnreadCountAsync(CurrentUserId);
+                }
             }
             await base.OnActionExecutionAsync(context, next);
         }

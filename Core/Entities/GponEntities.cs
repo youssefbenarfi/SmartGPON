@@ -386,4 +386,42 @@ namespace SmartGPON.Core.Entities
         public Projet Projet { get; set; } = null!;
         public Zone Zone { get; set; } = null!;
     }
+
+    // ── Notification ──────────────────────────────────────────
+    public class Notification
+    {
+        public int Id { get; set; }
+
+        /// <summary>Identifiant du destinataire (compte actif uniquement).</summary>
+        [Required] public string UserId { get; set; } = string.Empty;
+
+        [Required, MaxLength(150)] public string Title { get; set; } = string.Empty;
+        [Required, MaxLength(500)] public string Message { get; set; } = string.Empty;
+
+        /// <summary>"Projet", "Zone", "Resource", "Assignment", "Approval", "User"...</summary>
+        [MaxLength(50)] public string? EntityType { get; set; }
+        public int? EntityId { get; set; }
+
+        /// <summary>True pour les accusés de réception : ne génèrent jamais un nouvel accusé.</summary>
+        public bool IsAcknowledgement { get; set; } = false;
+
+        public bool IsRead { get; set; } = false;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? ReadAt { get; set; }
+
+    }
+
+    // ── Greeting ──────────────────────────────────────────────
+    public class Greeting
+    {
+        public int Id { get; set; }
+
+        /// <summary>Celui qui salue.</summary>
+        [Required] public string FromUserId { get; set; } = string.Empty;
+
+        /// <summary>Le nouvel arrivant.</summary>
+        [Required] public string ToUserId { get; set; } = string.Empty;
+
+        public DateTime GreetedAt { get; set; } = DateTime.UtcNow;
+    }
 }

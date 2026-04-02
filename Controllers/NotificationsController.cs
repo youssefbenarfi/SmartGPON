@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using SmartGPON.Core.Interfaces;
 using SmartGPON.Infrastructure.Data;
 using SmartGPON.Web.ViewModels;
@@ -9,45 +10,113 @@ namespace SmartGPON.Web.Controllers
     [Authorize]
     public class NotificationsController : RbacControllerBase
     {
-        public NotificationsController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au)
-            : base(db, a, au) { }
+        private readonly INotificationService _notifSvc;
 
-        public async Task<IActionResult> Index()
+        public NotificationsController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au,
+                                       INotificationService notifSvc)
+            : base(db, a, au)
         {
-            var logs = await Audit.GetLogsAsync(pageSize: 30);
-            var list = logs.Select(l => new AuditLogDisplayVM
-            {
-                Id = l.Id, UserId = l.UserId, ProjetId = l.ProjetId,
-                ActionType = l.ActionType, EntityType = l.EntityType, EntityId = l.EntityId,
-                NomTech = l.NomTech, PrenomTech = l.PrenomTech,
-                Description = l.Description, OccurredAt = l.OccurredAt
-            }).ToList();
-            return View(list);
+            _notifSvc = notifSvc;
         }
 
-        [HttpPost, ValidateAntiForgeryToken]
-        public IActionResult MarkAllRead()
+        // ── Index ────────────────────────────────────────────
+        public async Task<IActionResult> Index()
         {
-            TempData["Success"] = "Toutes les notifications ont été marquées comme lues.";
-            return RedirectToAction(nameof(Index));
+            var notifications = await _notifSvc.GetRecentAsync(CurrentUserId, 50);
+            var items = notifications.Select(MapToVm).ToList();
+            var vm = new NotificationsIndexVM
+            {
+                Items = items,
+                UnreadCount = items.Count(n => !n.IsRead)
+            };
+            return View(vm);
         }
 
         // ── GetRecent — popup cloche (AJAX GET) ──────────────
         [HttpGet]
         public async Task<IActionResult> GetRecent()
         {
-            var logs = await Audit.GetLogsAsync(pageSize: 30);
-            var vms = logs.Select(l => new NotifPopupVM
+            var notifications = await _notifSvc.GetRecentAsync(CurrentUserId, 20);
+            var list = notifications.Select(MapToVm).ToList();
+            return Json(list);
+        }
+
+        // ── MarkAllRead (POST) ────────────────────────────────
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkAllRead()
+        {
+            await _notifSvc.MarkAllAsReadAsync(CurrentUserId);
+
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return Json(new { success = true });
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // ── MarkRead (POST) ───────────────────────────────────
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkRead(int id)
+        {
+            await _notifSvc.MarkAsReadAsync(id, CurrentUserId);
+            return Json(new { success = true });
+        }
+
+        // ── Greet (POST) ──────────────────────────────────────
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Greet(string targetUserId)
+        {
+            bool alreadyGreeted = await Db.Greetings
+                .AnyAsync(g => g.FromUserId == CurrentUserId && g.ToUserId == targetUserId);
+
+            if (alreadyGreeted)
+                return Json(new { success = false, message = "Vous avez déjà salué cet utilisateur." });
+
+            Db.Greetings.Add(new SmartGPON.Core.Entities.Greeting
             {
-                Id = l.Id,
-                ActionType = l.ActionType ?? string.Empty,
-                EntityType = l.EntityType ?? string.Empty,
-                Description = l.Description ?? string.Empty,
-                OccurredAt = l.OccurredAt,
-                NomTech = string.IsNullOrWhiteSpace(l.NomTech) ? null :
-                          $"{l.PrenomTech} {l.NomTech}".Trim()
-            }).ToList();
-            return Json(vms);
+                FromUserId = CurrentUserId,
+                ToUserId   = targetUserId,
+                GreetedAt  = DateTime.UtcNow
+            });
+            await Db.SaveChangesAsync();
+
+            var greeter = await Db.Users.FindAsync(CurrentUserId);
+            await _notifSvc.SendAsync(
+                targetUserId,
+                "Nouveau salut !",
+                $"{greeter?.FirstName} {greeter?.LastName} vous souhaite la bienvenue !",
+                entityType: $"User:{CurrentUserId}");
+
+            return Json(new { success = true });
+        }
+
+        // ── UnreadCount (GET) ─────────────────────────────────
+        [HttpGet]
+        public async Task<IActionResult> UnreadCount()
+        {
+            return Json(new { count = await _notifSvc.GetUnreadCountAsync(CurrentUserId) });
+        }
+
+        // ── Helper de mapping ────────────────────────────────
+        private static NotifPopupVM MapToVm(SmartGPON.Core.Entities.Notification n)
+        {
+            bool hasGreetButton = n.EntityType != null && n.EntityType.StartsWith("User:");
+            string? greetTargetUserId = hasGreetButton
+                ? n.EntityType!.Substring("User:".Length)
+                : null;
+
+            return new NotifPopupVM
+            {
+                Id                = n.Id,
+                Title             = n.Title,
+                Message           = n.Message,
+                EntityType        = n.EntityType,
+                EntityId          = n.EntityId,
+                IsRead            = n.IsRead,
+                IsAcknowledgement = n.IsAcknowledgement,
+                CreatedAt         = n.CreatedAt,
+                HasGreetButton    = hasGreetButton,
+                GreetTargetUserId = greetTargetUserId
+            };
         }
     }
 }

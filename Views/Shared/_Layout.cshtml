@@ -30,6 +30,7 @@
   string Nav(string c, string? a = null) =>
       (ctrl == c.ToLower() && (a == null || action == a.ToLower())) ? "nav-link-sg active" : "nav-link-sg";
   var unread = ViewBag.UnreadAlerts as int?;
+  var notifUnread = ViewBag.NotifUnreadCount as int?;
   var currentRole = User.IsInRole("Superviseur") ? "Superviseur" : (User.IsInRole("Visiteur") ? "Visiteur" : (User.IsInRole("Membre") ? "Membre" : "Utilisateur"));
 }
 
@@ -53,13 +54,16 @@
     </button>
     <button class="topbar-icon-btn me-2" id="notif-bell-btn" onclick="toggleNotifPopup()" title="Notifications récentes" style="position:relative;">
       <i class="bi bi-bell"></i>
-      @if (unread.HasValue && unread > 0) { <span class="notif-dot"></span> }
+      <span id="notif-badge" class="notif-dot" style="@(notifUnread.HasValue && notifUnread > 0 ? "" : "display:none")">@(notifUnread ?? 0)</span>
     </button>
     <!-- Popup Notifications -->
     <div id="notif-popup" class="sg-notif-popup" style="display:none;">
       <div class="sg-notif-popup-header">
         <span><i class="bi bi-bell me-1"></i>Notifications récentes</span>
-        <button onclick="toggleNotifPopup()" style="background:none;border:none;color:var(--color-text-muted);cursor:pointer;padding:0;font-size:14px;"><i class="bi bi-x-lg"></i></button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button onclick="markAllRead()" style="background:none;border:none;color:var(--color-text-muted);cursor:pointer;padding:0;font-size:11px;" title="Tout marquer comme lu"><i class="bi bi-check-all"></i></button>
+          <button onclick="toggleNotifPopup()" style="background:none;border:none;color:var(--color-text-muted);cursor:pointer;padding:0;font-size:14px;"><i class="bi bi-x-lg"></i></button>
+        </div>
       </div>
       <div id="notif-popup-body">
         <div class="sg-notif-empty"><i class="bi bi-arrow-repeat"></i> Chargement…</div>
@@ -312,6 +316,9 @@ function toggleNotifPopup() {
     loadNotifPopup();
   }
 }
+function getAntiForgeryToken() {
+  return document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+}
 async function loadNotifPopup() {
   try {
     const res = await fetch('/Notifications/GetRecent');
@@ -327,15 +334,76 @@ async function loadNotifPopup() {
       return dt.toLocaleDateString('fr-FR') + ' ' + dt.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'});
     }
     body.innerHTML = data.map(n => `
-      <div class="sg-notif-item">
-        <div class="sg-notif-desc">${n.description}</div>
-        <div class="sg-notif-meta">${n.entityType} · ${n.actionType}${n.nomTech ? ' · ' + n.nomTech : ''} · ${fmt(n.occurredAt)}</div>
+      <div class="sg-notif-item${n.isRead ? '' : ' sg-notif-unread'}" id="notif-item-${n.id}">
+        <div class="sg-notif-title">${n.title}</div>
+        <div class="sg-notif-desc">${n.message}</div>
+        <div class="sg-notif-meta">${fmt(n.createdAt)}</div>
+        <div class="sg-notif-actions">
+          ${!n.isRead ? `<button class="sg-notif-action-btn" onclick="markRead(${n.id})"><i class="bi bi-check"></i> Lu</button>` : ''}
+          ${n.hasGreetButton && n.greetTargetUserId ? `<button class="sg-notif-action-btn sg-notif-greet-btn" onclick="greetUser('${n.greetTargetUserId}', this)"><i class="bi bi-hand-thumbsup"></i> Saluer</button>` : ''}
+        </div>
       </div>`).join('');
   } catch(e) {
     const body = document.getElementById('notif-popup-body');
     if (body) body.innerHTML = '<div class="sg-notif-empty">Erreur de chargement</div>';
   }
 }
+async function markRead(id) {
+  try {
+    await fetch('/Notifications/MarkRead?id=' + id, {
+      method: 'POST',
+      headers: { 'RequestVerificationToken': getAntiForgeryToken(), 'X-Requested-With': 'XMLHttpRequest' }
+    });
+    const item = document.getElementById('notif-item-' + id);
+    if (item) {
+      item.classList.remove('sg-notif-unread');
+      const readBtn = item.querySelector('.sg-notif-action-btn');
+      if (readBtn && readBtn.textContent.trim().startsWith('Lu') || readBtn?.innerHTML.includes('bi-check')) readBtn?.remove();
+    }
+    _notifLoaded = false;
+    refreshNotifBadge();
+  } catch(e) {}
+}
+async function markAllRead() {
+  try {
+    await fetch('/Notifications/MarkAllRead', {
+      method: 'POST',
+      headers: { 'RequestVerificationToken': getAntiForgeryToken(), 'X-Requested-With': 'XMLHttpRequest' }
+    });
+    document.querySelectorAll('.sg-notif-unread').forEach(el => el.classList.remove('sg-notif-unread'));
+    document.querySelectorAll('.sg-notif-action-btn').forEach(btn => {
+      if (btn.innerHTML.includes('bi-check') && !btn.innerHTML.includes('bi-check-all')) btn.remove();
+    });
+    _notifLoaded = false;
+    refreshNotifBadge();
+  } catch(e) {}
+}
+async function greetUser(userId, btn) {
+  btn.disabled = true;
+  try {
+    const res = await fetch('/Notifications/Greet?targetUserId=' + encodeURIComponent(userId), {
+      method: 'POST',
+      headers: { 'RequestVerificationToken': getAntiForgeryToken(), 'X-Requested-With': 'XMLHttpRequest' }
+    });
+    const data = await res.json();
+    btn.innerHTML = data.success ? '<i class="bi bi-check"></i> Salué !' : '<i class="bi bi-x"></i> Déjà salué';
+  } catch(e) { btn.disabled = false; }
+}
+async function refreshNotifBadge() {
+  try {
+    const res = await fetch('/Notifications/UnreadCount');
+    const data = await res.json();
+    const badge = document.getElementById('notif-badge');
+    if (!badge) return;
+    if (data.count > 0) {
+      badge.textContent = data.count;
+      badge.style.display = '';
+    } else {
+      badge.style.display = 'none';
+    }
+  } catch(e) {}
+}
+setInterval(refreshNotifBadge, 60000);
 document.addEventListener('click', function(e) {
   const popup = document.getElementById('notif-popup');
   const btn   = document.getElementById('notif-bell-btn');

@@ -17,11 +17,13 @@ namespace SmartGPON.Web.Controllers
     {
         private readonly UserManager<ApplicationUser> _userMgr;
         private readonly RoleManager<IdentityRole> _roleMgr;
+        private readonly INotificationService _notifSvc;
 
         public UsersController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au,
-            UserManager<ApplicationUser> userMgr, RoleManager<IdentityRole> roleMgr)
+            UserManager<ApplicationUser> userMgr, RoleManager<IdentityRole> roleMgr,
+            INotificationService notifSvc)
             : base(db, a, au)
-        { _userMgr = userMgr; _roleMgr = roleMgr; }
+        { _userMgr = userMgr; _roleMgr = roleMgr; _notifSvc = notifSvc; }
 
         private static string RoleFromPosteType(PosteType pt) => pt switch
         {
@@ -104,6 +106,18 @@ namespace SmartGPON.Web.Controllers
                 return View(vm);
             }
             await _userMgr.AddToRoleAsync(user, vm.Role);
+            try
+            {
+                var allActiveUserIds = await Db.Users
+                    .Where(u => u.IsActive && u.Id != user.Id)
+                    .Select(u => u.Id).ToListAsync();
+                await _notifSvc.SendToManyAsync(allActiveUserIds,
+                    "Nouveau membre",
+                    $"{user.FirstName} {user.LastName} a rejoint l'équipe.",
+                    entityType: $"User:{user.Id}",
+                    entityId: null);
+            }
+            catch { /* non bloquant */ }
             await LogAsync(null, "Create", "User", null, $"Utilisateur créé: {user.Email} ({vm.PosteType})");
 
             if (isAjax) return Json(new { success = true });

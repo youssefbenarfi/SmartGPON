@@ -15,9 +15,10 @@ namespace SmartGPON.Web.Controllers
     public class ApprovalsController : RbacControllerBase
     {
         private readonly IApprovalService _approvals;
-        public ApprovalsController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au, IApprovalService approvals)
+        private readonly INotificationService _notifSvc;
+        public ApprovalsController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au, IApprovalService approvals, INotificationService notifSvc)
             : base(db, a, au)
-        { _approvals = approvals; }
+        { _approvals = approvals; _notifSvc = notifSvc; }
 
         public async Task<IActionResult> Index()
         {
@@ -36,6 +37,16 @@ namespace SmartGPON.Web.Controllers
         {
             var d = DenyVisiteur(); if (d != null) return d;
             await _approvals.ApproveAsync(id);
+            try
+            {
+                var req = await Db.ApprovalRequests.FindAsync(id);
+                if (req != null)
+                    await _notifSvc.SendAsync(req.RequestedByUserId,
+                        "Demande approuvée",
+                        "Votre demande a été approuvée.",
+                        entityType: "Approval", entityId: req.Id);
+            }
+            catch { /* non bloquant */ }
             TempData["Success"] = "Demande approuvée.";
             return RedirectToAction(nameof(Index));
         }
@@ -45,6 +56,16 @@ namespace SmartGPON.Web.Controllers
         {
             var d = DenyVisiteur(); if (d != null) return d;
             await _approvals.RejectAsync(id);
+            try
+            {
+                var req = await Db.ApprovalRequests.FindAsync(id);
+                if (req != null)
+                    await _notifSvc.SendAsync(req.RequestedByUserId,
+                        "Demande rejetée",
+                        "Votre demande a été rejetée.",
+                        entityType: "Approval", entityId: req.Id);
+            }
+            catch { /* non bloquant */ }
             TempData["Success"] = "Demande rejetée.";
             return RedirectToAction(nameof(Index));
         }

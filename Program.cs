@@ -53,6 +53,7 @@ builder.Services.AddScoped<ITreeService, TreeService>();
 builder.Services.AddScoped<IUserProjectAssignmentService, UserProjectAssignmentService>();
 builder.Services.AddScoped<IApprovalService, ApprovalService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFibreService, FibreService>();
 builder.Services.AddScoped<IValidationService, ValidationService>();
 builder.Services.AddScoped<ISplitterService, SplitterService>();

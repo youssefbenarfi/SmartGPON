@@ -278,5 +278,31 @@ CREATE TABLE AspNetRoleClaims (
     ClaimType  NVARCHAR(MAX),
     ClaimValue NVARCHAR(MAX)
 );
+-- ── Notifications ───────────────────────────────────────────
+CREATE TABLE Notifications (
+    Id                  INT IDENTITY PRIMARY KEY,
+    UserId              NVARCHAR(450)   NOT NULL REFERENCES AspNetUsers(Id) ON DELETE CASCADE,
+    Title               NVARCHAR(150)   NOT NULL,
+    Message             NVARCHAR(500)   NOT NULL,
+    EntityType          NVARCHAR(50)    NULL,
+    EntityId            INT             NULL,
+    IsAcknowledgement   BIT             NOT NULL DEFAULT 0,
+    IsRead              BIT             NOT NULL DEFAULT 0,
+    CreatedAt           DATETIME2       NOT NULL DEFAULT SYSDATETIME(),
+    ReadAt              DATETIME2       NULL
+);
+CREATE INDEX IX_Notifications_UserId         ON Notifications (UserId);
+CREATE INDEX IX_Notifications_CreatedAt      ON Notifications (CreatedAt DESC);
+CREATE INDEX IX_Notifications_UserId_IsRead  ON Notifications (UserId, IsRead) INCLUDE (Title, Message, CreatedAt);
+
+-- ── Greetings ────────────────────────────────────────────────
+CREATE TABLE Greetings (
+    Id          INT IDENTITY PRIMARY KEY,
+    FromUserId  NVARCHAR(450)   NOT NULL REFERENCES AspNetUsers(Id),
+    ToUserId    NVARCHAR(450)   NOT NULL REFERENCES AspNetUsers(Id),
+    GreetedAt   DATETIME2       NOT NULL DEFAULT SYSDATETIME()
+);
+CREATE UNIQUE INDEX UX_Greetings_FromTo ON Greetings (FromUserId, ToUserId);
+
 GO
 PRINT 'Schema created successfully.';

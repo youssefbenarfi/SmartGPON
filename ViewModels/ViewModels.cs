@@ -684,11 +684,21 @@ namespace SmartGPON.Web.ViewModels
     public class NotifPopupVM
     {
         public int Id { get; set; }
-        public string ActionType { get; set; } = string.Empty;
-        public string EntityType { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
-        public DateTime OccurredAt { get; set; }
-        public string? NomTech { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        public string? EntityType { get; set; }
+        public int? EntityId { get; set; }
+        public bool IsRead { get; set; }
+        public bool IsAcknowledgement { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public bool HasGreetButton { get; set; }
+        public string? GreetTargetUserId { get; set; }
+    }
+
+    public class NotificationsIndexVM
+    {
+        public List<NotifPopupVM> Items { get; set; } = new();
+        public int UnreadCount { get; set; }
     }
 
     // Progression display dans Index Projets/Zones

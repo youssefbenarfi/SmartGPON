@@ -14,8 +14,9 @@ namespace SmartGPON.Web.Controllers
     public class ProjetsController : RbacControllerBase
     {
         private readonly IProgressionService _prog;
-        public ProjetsController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au, IProgressionService prog)
-            : base(db, a, au) { _prog = prog; }
+        private readonly INotificationService _notifSvc;
+        public ProjetsController(ApplicationDbContext db, IUserProjectAssignmentService a, IAuditLogService au, IProgressionService prog, INotificationService notifSvc)
+            : base(db, a, au) { _prog = prog; _notifSvc = notifSvc; }
 
         public async Task<IActionResult> Index()
         {
@@ -121,10 +122,25 @@ namespace SmartGPON.Web.Controllers
             }
             var p = await Db.Projets.FindAsync(vm.Id);
             if (p == null) return NotFound();
+            var oldStatut = p.Statut;
             p.ClientId = vm.ClientId; p.Nom = vm.Nom; p.Statut = vm.Statut;
             p.DateDebut = vm.DateDebut; p.DateFin = vm.DateFin;
             await Db.SaveChangesAsync();
             await LogAsync(p.Id, "Update", "Projet", p.Id, $"Projet modifié: {p.Nom}");
+            try
+            {
+                if (oldStatut != p.Statut)
+                {
+                    var assignedUserIds = await Db.UserProjectAssignments
+                        .Where(a => a.ProjetId == p.Id && a.IsActive)
+                        .Select(a => a.UserId).Distinct().ToListAsync();
+                    await _notifSvc.SendToManyAsync(assignedUserIds,
+                        "Statut projet modifié",
+                        $"Le projet \"{p.Nom}\" est passé au statut '{p.Statut}'.",
+                        entityType: "Projet", entityId: p.Id);
+                }
+            }
+            catch { /* non bloquant */ }
             TempData["Success"] = "Projet modifié.";
             if (isAjax) return Json(new { success = true });
             return RedirectToAction(nameof(Index));

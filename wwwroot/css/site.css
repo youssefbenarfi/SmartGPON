@@ -183,13 +183,21 @@ nav[aria-label="breadcrumb"] {
 
 .notif-dot {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 8px;
-  height: 8px;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   background: var(--color-fiber-orange);
   border-radius: 9999px;
   border: 1px solid var(--color-bg-surface);
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .topbar-divider {

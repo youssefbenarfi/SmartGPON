@@ -55,6 +55,10 @@ namespace SmartGPON.Infrastructure.Data
         public DbSet<PlanningZone> PlanningZones => Set<PlanningZone>();
 
 
+        // Notifications
+        public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<Greeting> Greetings => Set<Greeting>();
+
         public DbSet<NetworkAlert> NetworkAlerts => Set<NetworkAlert>();
         public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
         public DbSet<TrafficCapture> TrafficCaptures => Set<TrafficCapture>();
@@ -233,6 +237,24 @@ namespace SmartGPON.Infrastructure.Data
             b.Entity<PlanningZone>()
                 .HasOne(e => e.Zone).WithMany()
                 .HasForeignKey(e => e.ZoneId).OnDelete(DeleteBehavior.ClientSetNull);
+
+            // ── Notification ────────────────────────────────
+            b.Entity<Notification>()
+                .HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+            b.Entity<Notification>().HasIndex(e => e.UserId);
+            b.Entity<Notification>().HasIndex(e => e.CreatedAt);
+            b.Entity<Notification>().HasIndex(e => new { e.UserId, e.IsRead });
+
+            // ── Greeting ────────────────────────────────────
+            b.Entity<Greeting>()
+                .HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(e => e.FromUserId).OnDelete(DeleteBehavior.Restrict);
+            b.Entity<Greeting>()
+                .HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(e => e.ToUserId).OnDelete(DeleteBehavior.Cascade);
+            // Contrainte unicité : un seul salut par paire (FromUserId, ToUserId)
+            b.Entity<Greeting>().HasIndex(e => new { e.FromUserId, e.ToUserId }).IsUnique();
 
             // ── NetworkAlert ────────────────────────────────
             b.Entity<NetworkAlert>().HasIndex(e => e.OccurredAt);

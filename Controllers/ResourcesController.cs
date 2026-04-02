@@ -20,17 +20,20 @@ namespace SmartGPON.Web.Controllers
     {
         private readonly IWebHostEnvironment _env;
         private readonly IConfiguration _config;
+        private readonly INotificationService _notifSvc;
 
         public ResourcesController(
             ApplicationDbContext db,
             IUserProjectAssignmentService a,
             IAuditLogService au,
             IWebHostEnvironment env,
-            IConfiguration config)
+            IConfiguration config,
+            INotificationService notifSvc)
             : base(db, a, au)
         {
-            _env = env;
-            _config = config;
+            _env      = env;
+            _config   = config;
+            _notifSvc = notifSvc;
         }
 
         // ── Index ────────────────────────────────────────────────
@@ -183,6 +186,26 @@ namespace SmartGPON.Web.Controllers
             Db.Resources.Add(resource);
             await Db.SaveChangesAsync();
             await LogAsync(vm.ProjetId, "Upload", "Resource", resource.Id, $"Fichier uploadé: {resource.NomFichier}");
+            try
+            {
+                if (resource.ZoneId.HasValue)
+                {
+                    var otherTechDessin = await (
+                        from a in Db.UserProjectAssignments
+                        join u in Db.Users on a.UserId equals u.Id
+                        where a.ZoneId == resource.ZoneId.Value
+                           && a.IsActive
+                           && u.PosteType == PosteType.TechDessin
+                           && a.UserId != CurrentUserId
+                           && u.IsActive
+                        select a.UserId).Distinct().ToListAsync();
+                    await _notifSvc.SendToManyAsync(otherTechDessin,
+                        "Nouveau fichier uploadé",
+                        $"Le fichier \"{resource.NomFichier}\" a été ajouté à votre zone.",
+                        entityType: "Resource", entityId: resource.Id);
+                }
+            }
+            catch { /* non bloquant */ }
             TempData["Success"] = "Fichier uploadé avec succès.";
             return RedirectToAction(nameof(Index), new { projetId = vm.ProjetId });
         }
@@ -247,9 +270,20 @@ namespace SmartGPON.Web.Controllers
                 var fullPath   = Path.Combine(uploadRoot, resource.CheminFichier);
                 if (System.IO.File.Exists(fullPath)) System.IO.File.Delete(fullPath);
 
+                var uploadedById = resource.UploadedByUserId;
+                var nomFichier   = resource.NomFichier;
                 Db.Resources.Remove(resource);
                 await Db.SaveChangesAsync();
-                await LogAsync(projetId, "Delete", "Resource", id, $"Fichier supprimé: {resource.NomFichier}");
+                await LogAsync(projetId, "Delete", "Resource", id, $"Fichier supprimé: {nomFichier}");
+                try
+                {
+                    if (!string.IsNullOrEmpty(uploadedById) && uploadedById != CurrentUserId)
+                        await _notifSvc.SendAsync(uploadedById,
+                            "Fichier supprimé",
+                            $"Votre fichier \"{nomFichier}\" a été supprimé.",
+                            entityType: "Resource", entityId: id);
+                }
+                catch { /* non bloquant */ }
                 TempData["Success"] = "Fichier supprimé.";
             }
             else if (await CanRequestDelete(projetId))

@@ -15,15 +15,18 @@ namespace SmartGPON.Web.Controllers
     public class PlanningController : RbacControllerBase
     {
         private readonly PlanningZoneService _svc;
+        private readonly INotificationService _notifSvc;
 
         public PlanningController(
             ApplicationDbContext db,
             IUserProjectAssignmentService assignments,
             IAuditLogService audit,
-            PlanningZoneService svc)
+            PlanningZoneService svc,
+            INotificationService notifSvc)
             : base(db, assignments, audit)
         {
-            _svc = svc;
+            _svc      = svc;
+            _notifSvc = notifSvc;
         }
 
         // ── GET /Planning ────────────────────────────────────
@@ -113,6 +116,8 @@ namespace SmartGPON.Web.Controllers
             if (req.PlanningId <= 0 || string.IsNullOrWhiteSpace(req.GanttJson))
                 return BadRequest();
 
+            var planning = await Db.PlanningZones.FindAsync(req.PlanningId);
+
             var (ok, conflict, newToken) = await _svc.SaveGanttAsync(
                 req.PlanningId, req.GanttJson, req.VersionToken);
 
@@ -120,6 +125,22 @@ namespace SmartGPON.Web.Controllers
                 return Conflict(new { error = "conflict", message = "Planning modifié par quelqu'un d'autre.", currentToken = newToken });
             if (!ok)
                 return NotFound();
+
+            if (planning != null)
+            {
+                try
+                {
+                    var zone = await Db.Zones.FindAsync(planning.ZoneId);
+                    var assignedUserIds = await Db.UserProjectAssignments
+                        .Where(a => a.ZoneId == planning.ZoneId && a.IsActive && a.UserId != CurrentUserId)
+                        .Select(a => a.UserId).Distinct().ToListAsync();
+                    await _notifSvc.SendToManyAsync(assignedUserIds,
+                        "Planning mis à jour",
+                        $"Le planning Gantt de la zone \"{zone?.Nom ?? planning.ZoneId.ToString()}\" a été modifié.",
+                        entityType: "Zone", entityId: planning.ZoneId);
+                }
+                catch { /* non bloquant */ }
+            }
 
             return Json(new { success = true, newVersionToken = newToken });
         }

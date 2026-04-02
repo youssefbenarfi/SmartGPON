@@ -20,6 +20,8 @@ namespace SmartGPON.Infrastructure.Data
             await CreateTodoListeZoneTable(db);
             await AddIsTrackedColumns(db);
             await AddUserPosteType(db);
+            await CreateNotificationsTable(db);
+            await CreateGreetingsTable(db);
         }
 
         private static async Task AddClientContactColumns(ApplicationDbContext db)
@@ -273,6 +275,63 @@ namespace SmartGPON.Infrastructure.Data
                 BEGIN
                     ALTER TABLE AspNetUsers
                     ADD PosteType tinyint NOT NULL DEFAULT 4
+                END
+                """);
+        }
+
+        private static async Task CreateNotificationsTable(ApplicationDbContext db)
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                IF NOT EXISTS (
+                    SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_NAME='Notifications')
+                BEGIN
+                    CREATE TABLE Notifications (
+                        Id                 int           IDENTITY(1,1) PRIMARY KEY,
+                        UserId             nvarchar(450) NOT NULL,
+                        Title              nvarchar(150) NOT NULL,
+                        Message            nvarchar(500) NOT NULL,
+                        EntityType         nvarchar(50)  NULL,
+                        EntityId           int           NULL,
+                        IsAcknowledgement  bit           NOT NULL DEFAULT 0,
+                        IsRead             bit           NOT NULL DEFAULT 0,
+                        CreatedAt          datetime2     NOT NULL DEFAULT GETUTCDATE(),
+                        ReadAt             datetime2     NULL,
+                        CONSTRAINT FK_Notifications_AspNetUsers
+                            FOREIGN KEY (UserId) REFERENCES AspNetUsers(Id)
+                            ON DELETE CASCADE
+                    )
+                    CREATE INDEX IX_Notifications_UserId_IsRead
+                        ON Notifications(UserId, IsRead)
+                    CREATE INDEX IX_Notifications_CreatedAt
+                        ON Notifications(CreatedAt)
+                END
+                """);
+        }
+
+        private static async Task CreateGreetingsTable(ApplicationDbContext db)
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                IF NOT EXISTS (
+                    SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_NAME='Greetings')
+                BEGIN
+                    CREATE TABLE Greetings (
+                        Id          int           IDENTITY(1,1) PRIMARY KEY,
+                        FromUserId  nvarchar(450) NOT NULL,
+                        ToUserId    nvarchar(450) NOT NULL,
+                        GreetedAt   datetime2     NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT FK_Greetings_FromUser
+                            FOREIGN KEY (FromUserId) REFERENCES AspNetUsers(Id)
+                            ON DELETE NO ACTION,
+                        CONSTRAINT FK_Greetings_ToUser
+                            FOREIGN KEY (ToUserId) REFERENCES AspNetUsers(Id)
+                            ON DELETE NO ACTION
+                    )
+                    CREATE INDEX IX_Greetings_ToUserId
+                        ON Greetings(ToUserId)
+                    CREATE INDEX IX_Greetings_FromUserId_ToUserId
+                        ON Greetings(FromUserId, ToUserId)
                 END
                 """);
         }
