@@ -130,6 +130,12 @@ Client
 - `TodoListeProjet` — Tâches au niveau projet (ProjetId, ZoneId, Statut)
 - `TodoListeZone` — Tâches au niveau zone (ZoneId, EquipementType, EquipementId, Nom, Statut)
 
+**Entités notifications :**
+- `Notification` — Alerte in-app : UserId (FK CASCADE), Title, Message, EntityType, EntityId,
+  IsAcknowledgement, IsRead, CreatedAt, ReadAt. Index sur (UserId, IsRead) et (CreatedAt)
+- `Greeting` — Salutations entre utilisateurs : FromUserId (FK RESTRICT), ToUserId (FK CASCADE),
+  GreetedAt. Index unique `UX_Greetings_FromTo` sur (FromUserId, ToUserId) — anti-spam
+
 **Entités sécurité :**
 - `NetworkAlert`, `SecurityEvent`, `TrafficCapture`, `MaliciousOlt`, `AttackSimulation`
 
@@ -187,6 +193,7 @@ Les boutons Create/Edit/Delete sont masqués côté UI pour les Visiteurs via CS
 | `UserProjectAssignmentService` | Gestion RBAC projet-utilisateur, filtre accessibilité |
 | `AuditLogService` | Journal d'audit immuable avec snapshot technicien |
 | `ApprovalService` | Workflow approbation (Pending=0 / Approved=1 / Rejected=2) |
+| `NotificationService` | Notifications in-app : envoi unitaire (`SendAsync`), bulk (`SendToManyAsync`), marquage lu, ACK auto vers ChefProjet + Admins, badge (`GetUnreadCountAsync`) |
 
 ### Services applicatifs (`Services/`)
 
@@ -401,6 +408,8 @@ exécutées au démarrage (`Program.cs` → `DatabaseInitializer.InitializeAsync
 | `CreateTodoListeProjetTable()` | Crée table avec FK CASCADE sur ProjetId |
 | `CreateTodoListeZoneTable()` | Crée table avec FK CASCADE sur ZoneId + index composites |
 | `CreatePlanningZonesTable()` | Crée table PlanningZones avec FK, VersionToken, champs IA |
+| `CreateNotificationsTable()` | Crée table Notifications avec FK CASCADE, 2 index (UserId+IsRead, CreatedAt) |
+| `CreateGreetingsTable()` | Crée table Greetings avec FK RESTRICT/CASCADE, index unique (FromUserId, ToUserId) |
 
 ### Avantages
 
@@ -565,7 +574,83 @@ Ajouter une interface CRUD complète pour les **Lignes Fibre Optique** dans le m
 
 ---
 
-## 18. Points d'Attention / Axes d'Amélioration
+## 18. Système de Notifications In-App
+
+### Architecture
+
+| Composant | Responsabilité |
+|-----------|---------------|
+| `NotificationService` | Service DI — logique d'envoi, lecture, marquage, ACK |
+| `NotificationsController` | Endpoints MVC + AJAX — popup, index, greet, mark read |
+
+**Interface `INotificationService` :**
+- `SendAsync(userId, title, message, entityType?, entityId?, isAcknowledgement?)` — envoi unitaire
+- `SendToManyAsync(userIds, title, message, entityType?, entityId?)` — envoi bulk
+- `GetUnreadAsync(userId)` — pour le panneau popup
+- `GetRecentAsync(userId, count)` — pour la page Index
+- `MarkAsReadAsync(notificationId, userId)` — marque lu + déclenche ACK si applicable
+- `MarkAllAsReadAsync(userId)` — marque tout lu
+- `GetUnreadCountAsync(userId)` — badge cloche
+
+### Garantie IsActive
+
+Filtrage enforced au niveau service — aucune notification ne peut atteindre un utilisateur inactif :
+- `SendAsync` : `AnyAsync(u.Id == userId && u.IsActive)` — retour silencieux si inactif
+- `SendToManyAsync` : `Where(u.IsActive)` avant insertion bulk
+
+### Convention EntityType
+
+| Valeur | Contexte |
+|--------|---------|
+| `"User:{guid}"` | Notification "Nouveau membre" — contient l'ID du nouveau user pour afficher [Saluer] |
+| `"Assignment"` | Affectation créée/supprimée — déclenche ACK à la lecture |
+| `"Approval"` | Demande d'approbation (ApprovalRequest) |
+| `"DeletionRequest"` | Demande de suppression fichier |
+| `"Projet"` | Changement de statut projet |
+| `"Resource"` | Upload ou suppression fichier |
+
+**Note critique :** Le format `"User:{guid}"` est obligatoire (pas juste `"User"`) — `MapToVm` utilise
+`n.EntityType.StartsWith("User:")` pour décider d'afficher le bouton [Saluer en retour].
+
+### Mécanisme ACK (Accusé de Réception)
+
+Quand un utilisateur lit une notification `EntityType == "Assignment"` :
+1. `MarkAsReadAsync` détecte `!IsAcknowledgement && EntityType == "Assignment"`
+2. Récupère les ChefProjet **affectés au projet** + tous les **Administrateurs actifs**
+3. Envoie une notification `IsAcknowledgement=true` à chacun ("Notification lue")
+4. Les ACK ne génèrent pas de nouvel ACK (boucle infinie évitée par le flag)
+
+### Anti-Spam Greetings
+
+Index unique `UX_Greetings_FromTo` sur `(FromUserId, ToUserId)` — un utilisateur ne peut saluer
+le même destinataire qu'une seule fois. Tentative dupliquée → exception SQL interceptée.
+
+### Polling JS (Badge)
+
+Fetch toutes les **60 secondes** vers `GET /Notifications/UnreadCount` — met à jour le badge
+de la cloche sans rechargement de page. Implémenté en Vanilla JS dans `_Layout.cshtml`.
+
+### Tableau complet des déclencheurs
+
+| Déclencheur | Contrôleur | Destinataires |
+|---|---|---|
+| Nouveau membre créé | `UsersController` | Tous les utilisateurs actifs |
+| Salut envoyé | `NotificationsController` | Le destinataire |
+| Affectation créée | `AssignmentsController` | L'utilisateur affecté |
+| Affectation supprimée | `AssignmentsController` | L'utilisateur désaffecté |
+| Notification lue (assignment) | `NotificationService` | ChefProjet du projet + Admins |
+| Statut projet modifié | `ProjetsController` | Affectés du projet + Admins (hors auteur) |
+| Statut zone modifié | `TodoController` | Affectés du projet (hors auteur) |
+| Fichier uploadé | `ResourcesController` | Autres TechDessin de la zone |
+| Fichier supprimé | `ResourcesController` | L'uploadeur (si différent de l'auteur) |
+| ApprovalRequest créée | `AssignmentsController` | Tous les Administrateurs actifs |
+| DeletionRequest créée | `ResourcesController` | ChefProjet du projet + Administrateurs (hors demandeur) |
+| Demande approuvée | `ApprovalsController` | Le demandeur |
+| Demande rejetée | `ApprovalsController` | Le demandeur |
+
+---
+
+## 19. Points d'Attention / Axes d'Amélioration
 
 | Catégorie | Constat |
 |-----------|---------|
@@ -574,6 +659,8 @@ Ajouter une interface CRUD complète pour les **Lignes Fibre Optique** dans le m
 | **Sécurité config** | `GeminiApiKey` en clair dans `appsettings.json` — à migrer vers variable d'environnement ou secrets manager |
 | **Credentials seed** | Mots de passe seed faibles (`Admin@123456`) — à changer immédiatement en production |
 | **Tests** | Aucun test unitaire ni d'intégration (pas de projet .Tests) |
+| **Limitation notifs** | `Greet` ne vérifie pas `IsActive` sur l'émetteur (`CurrentUserId`) — un utilisateur inactif connecté pourrait envoyer un salut ; seul le destinataire est vérifié côté service |
+| **Divergence notifs** | "Un technicien a été ajouté" n'est pas envoyé au ChefProjet B — seul l'utilisateur directement affecté reçoit la notification d'affectation |
 | **CI/CD** | Aucun pipeline (pas de Dockerfile, pas de GitHub Actions) |
 | **Migrations** | Pas d'EF Migrations — schéma via `EnsureCreated` + `DatabaseInitializer` SQL idempotent |
 | **i18n** | Interface en français uniquement, textes hardcodés |
@@ -605,6 +692,8 @@ déploiements FTTH/GPON. Elle couvre l'ensemble du cycle de vie : de la planific
 - **Module sécurité** avec simulations d'attaque et détection OLTs malveillants
 - **Phase A (Fibres)** — Interface CRUD stock zone avec auto-naming, IsTracked,
   intégration TodoListe
+- **Système de notifications in-app** — 13 déclencheurs, polling 60s, ACK automatique,
+  garantie IsActive au niveau service, salutations anti-spam
 
 L'application est optimisée pour un déploiement en mode kiosk sur des postes terrain dans un
 contexte télécom algérien.

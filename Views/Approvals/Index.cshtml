@@ -20,9 +20,9 @@
   <div class="sg-card">
     <div class="d-flex gap-2 mb-3">
       <input type="search" id="srch" class="form-control form-control-sm" placeholder="Rechercher une approbation…">
-      <select id="filt" class="form-select form-select-sm" style="width:160px">
-        <option value="">Tous les statuts d'approbation</option>
+      <select id="filt" class="form-select form-select-sm" style="width:180px">
         <option value="0">En attente</option>
+        <option value="">Tous les statuts</option>
         <option value="1">Approuvé</option>
         <option value="2">Rejeté</option>
       </select>
@@ -35,9 +35,10 @@
           <th>Type cible</th>
           <th>Demandeur</th>
           <th>Statut</th>
+          <th>Commentaire</th>
           @if (User.IsInRole("Superviseur"))
           {
-            <th style="width:140px">Actions</th>
+            <th style="width:100px">Actions</th>
           }
         </tr>
       </thead>
@@ -57,25 +58,50 @@
               else
               { <span class="badge-status status-offline">Rejeté</span> }
             </td>
+            <td>
+              @if (!string.IsNullOrEmpty(item.Commentaire))
+              {
+                <span class="text-muted small"
+                      title="@item.Commentaire"
+                      data-bs-toggle="tooltip"
+                      data-bs-placement="top">
+                  @(item.Commentaire.Length > 30 ? item.Commentaire[..30] + "…" : item.Commentaire)
+                </span>
+              }
+              else
+              {
+                <span class="text-muted small">—</span>
+              }
+            </td>
             @if (User.IsInRole("Superviseur"))
             {
               <td>
                 @if (item.Status == 0)
                 {
                   <div class="d-flex gap-1">
-                    <form asp-action="Approve" asp-route-id="@item.Id" method="post" class="d-inline">
-                      @Html.AntiForgeryToken()
-                      <button type="submit" class="btn sg-btn sg-btn-outline btn-sm"
-                              style="color:var(--color-status-online);border-color:var(--color-status-online)" title="Approuver">
-                        <i class="bi bi-check2"></i>
-                      </button>
-                    </form>
-                    <form asp-action="Reject" asp-route-id="@item.Id" method="post" class="d-inline">
-                      @Html.AntiForgeryToken()
-                      <button type="submit" class="btn sg-btn sg-btn-danger btn-sm" title="Rejeter">
-                        <i class="bi bi-x"></i>
-                      </button>
-                    </form>
+                    <button type="button"
+                            class="btn sg-btn sg-btn-outline btn-sm"
+                            style="color:var(--color-status-online);border-color:var(--color-status-online)"
+                            title="Approuver"
+                            data-approval-id="@item.Id"
+                            data-approval-action="Approve"
+                            data-approval-projet="@item.ProjetNom"
+                            data-approval-type="@item.ActionType"
+                            data-approval-target="@item.TargetType"
+                            data-approval-user="@item.RequestedByUserId">
+                      <i class="bi bi-check2"></i>
+                    </button>
+                    <button type="button"
+                            class="btn sg-btn sg-btn-danger btn-sm"
+                            title="Rejeter"
+                            data-approval-id="@item.Id"
+                            data-approval-action="Reject"
+                            data-approval-projet="@item.ProjetNom"
+                            data-approval-type="@item.ActionType"
+                            data-approval-target="@item.TargetType"
+                            data-approval-user="@item.RequestedByUserId">
+                      <i class="bi bi-x"></i>
+                    </button>
                   </div>
                 }
                 else
@@ -90,16 +116,56 @@
     </table>
     @if (!Model.Any())
     {
-      <p class="text-muted small text-center mt-3 mb-0">Aucune demande d'approbation en cours.</p>
+      <p class="text-muted small text-center mt-3 mb-0">Aucune demande d'approbation.</p>
     }
+  </div>
+</div>
+
+<!-- ── Modal de confirmation ─────────────────────────────── -->
+<div class="modal fade" id="approvalModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content sg-modal-panel">
+      <div class="modal-header" id="approvalModalHeader">
+        <h5 class="modal-title" id="approvalModalTitle"></h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="approvalForm" method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" id="approvalHiddenId">
+        <div class="modal-body">
+          <dl class="row mb-3" style="font-size:9.5pt">
+            <dt class="col-sm-4 text-muted">Projet</dt>
+            <dd class="col-sm-8 fw-500" id="mdProjet"></dd>
+            <dt class="col-sm-4 text-muted">Action</dt>
+            <dd class="col-sm-8" id="mdAction"></dd>
+            <dt class="col-sm-4 text-muted">Type cible</dt>
+            <dd class="col-sm-8" id="mdTarget"></dd>
+            <dt class="col-sm-4 text-muted">Demandeur</dt>
+            <dd class="col-sm-8" id="mdUser" style="font-size:11px; word-break:break-all"></dd>
+          </dl>
+          <div class="mb-0">
+            <label for="approvalCommentaire" class="form-label" style="font-size:9.5pt">Commentaire <span class="text-muted">(facultatif)</span></label>
+            <textarea name="commentaire" id="approvalCommentaire"
+                      class="form-control form-control-sm"
+                      rows="3" maxlength="500"
+                      placeholder="Ajouter un commentaire…"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" id="approvalSubmitBtn" class="btn btn-sm"></button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 
 @section Scripts {
 <script>
+// ── Filtres ──────────────────────────────────────────────
 const srch = document.getElementById('srch');
 const filt = document.getElementById('filt');
-function filter() {
+function applyFilter() {
   const s = srch.value.toLowerCase();
   const f = filt.value;
   document.querySelectorAll('#tbl tbody tr').forEach(r => {
@@ -108,7 +174,60 @@ function filter() {
     r.style.display = (mS && mF) ? '' : 'none';
   });
 }
-srch.addEventListener('input', filter);
-filt.addEventListener('change', filter);
+srch.addEventListener('input', applyFilter);
+filt.addEventListener('change', applyFilter);
+// Appliquer le filtre "En attente" par défaut au chargement
+applyFilter();
+
+// ── Modal d'approbation ──────────────────────────────────
+const urlApprove = '@Url.Action("Approve", "Approvals")';
+const urlReject  = '@Url.Action("Reject",  "Approvals")';
+
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-approval-id]');
+  if (!btn) return;
+
+  const id      = btn.dataset.approvalId;
+  const action  = btn.dataset.approvalAction; // "Approve" ou "Reject"
+  const projet  = btn.dataset.approvalProjet;
+  const type    = btn.dataset.approvalType;
+  const target  = btn.dataset.approvalTarget;
+  const user    = btn.dataset.approvalUser;
+
+  const isApprove = action === 'Approve';
+
+  // Remplir le formulaire
+  document.getElementById('approvalHiddenId').value = id;
+  document.getElementById('approvalForm').action = (isApprove ? urlApprove : urlReject) + '/' + id;
+  document.getElementById('approvalCommentaire').value = '';
+
+  // Titre + couleur
+  const header = document.getElementById('approvalModalHeader');
+  const title  = document.getElementById('approvalModalTitle');
+  const submit = document.getElementById('approvalSubmitBtn');
+
+  if (isApprove) {
+    title.textContent = 'Confirmer l\'approbation';
+    header.style.borderBottomColor = 'var(--color-status-online)';
+    submit.textContent = 'Approuver';
+    submit.className = 'btn btn-sm btn-success';
+  } else {
+    title.textContent = 'Confirmer le rejet';
+    header.style.borderBottomColor = 'var(--color-status-offline)';
+    submit.textContent = 'Rejeter';
+    submit.className = 'btn btn-sm btn-danger';
+  }
+
+  // Résumé
+  document.getElementById('mdProjet').textContent = projet;
+  document.getElementById('mdAction').textContent = type;
+  document.getElementById('mdTarget').textContent = target;
+  document.getElementById('mdUser').textContent   = user;
+
+  new bootstrap.Modal(document.getElementById('approvalModal')).show();
+});
+
+// ── Tooltips ─────────────────────────────────────────────
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
 </script>
 }

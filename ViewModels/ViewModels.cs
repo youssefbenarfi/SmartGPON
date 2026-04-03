@@ -478,6 +478,7 @@ namespace SmartGPON.Web.ViewModels
         public string TargetType { get; set; } = string.Empty;
         public string ActionType { get; set; } = string.Empty;
         public int Status { get; set; }
+        public string? Commentaire { get; set; }
     }
 
     // ═══════════════════════════════════════════════════════════

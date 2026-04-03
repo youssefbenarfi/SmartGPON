@@ -22,29 +22,34 @@ namespace SmartGPON.Web.Controllers
 
         public async Task<IActionResult> Index()
         {
-            var pending = await _approvals.GetPendingAsync();
-            var list = pending.Select(r => new ApprovalRequestDisplayVM
+            var all = await _approvals.GetAllAsync();
+            var list = all.Select(r => new ApprovalRequestDisplayVM
             {
                 Id = r.Id, ProjetId = r.ProjetId, ProjetNom = r.Projet?.Nom ?? "",
                 RequestedByUserId = r.RequestedByUserId,
-                TargetType = r.TargetType, ActionType = r.ActionType, Status = r.Status
+                TargetType = r.TargetType, ActionType = r.ActionType, Status = r.Status,
+                Commentaire = r.Commentaire
             }).ToList();
             return View(list);
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Approve(int id)
+        public async Task<IActionResult> Approve(int id, string? commentaire)
         {
             var d = DenyVisiteur(); if (d != null) return d;
-            await _approvals.ApproveAsync(id);
+            var req = await Db.ApprovalRequests.FindAsync(id);
+            await _approvals.ApproveAsync(id, commentaire);
             try
             {
-                var req = await Db.ApprovalRequests.FindAsync(id);
                 if (req != null)
+                {
+                    var msg = "Votre demande a été approuvée.";
+                    if (!string.IsNullOrWhiteSpace(commentaire))
+                        msg += $" Commentaire : {commentaire}";
                     await _notifSvc.SendAsync(req.RequestedByUserId,
-                        "Demande approuvée",
-                        "Votre demande a été approuvée.",
+                        "Demande approuvée", msg,
                         entityType: "Approval", entityId: req.Id);
+                }
             }
             catch { /* non bloquant */ }
             TempData["Success"] = "Demande approuvée.";
@@ -52,18 +57,22 @@ namespace SmartGPON.Web.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Reject(int id)
+        public async Task<IActionResult> Reject(int id, string? commentaire)
         {
             var d = DenyVisiteur(); if (d != null) return d;
-            await _approvals.RejectAsync(id);
+            var req = await Db.ApprovalRequests.FindAsync(id);
+            await _approvals.RejectAsync(id, commentaire);
             try
             {
-                var req = await Db.ApprovalRequests.FindAsync(id);
                 if (req != null)
+                {
+                    var msg = "Votre demande a été rejetée.";
+                    if (!string.IsNullOrWhiteSpace(commentaire))
+                        msg += $" Commentaire : {commentaire}";
                     await _notifSvc.SendAsync(req.RequestedByUserId,
-                        "Demande rejetée",
-                        "Votre demande a été rejetée.",
+                        "Demande rejetée", msg,
                         entityType: "Approval", entityId: req.Id);
+                }
             }
             catch { /* non bloquant */ }
             TempData["Success"] = "Demande rejetée.";
@@ -88,10 +97,16 @@ namespace SmartGPON.Web.Controllers
             if (!string.IsNullOrEmpty(tech)) q = q.Where(l =>
                 (l.NomTech != null && l.NomTech.ToLower().Contains(tech.ToLower())) ||
                 (l.PrenomTech != null && l.PrenomTech.ToLower().Contains(tech.ToLower())));
+
+            // Dates saisies via <input type="date"> sont en UTC (YYYY-MM-DD)
+            // On utilise DateTimeKind.Utc explicitement pour comparer correctement avec OccurredAt (UTC)
             if (DateTime.TryParse(from, out var dateFrom))
-                q = q.Where(l => l.OccurredAt >= dateFrom.ToUniversalTime());
+                q = q.Where(l => l.OccurredAt >= DateTime.SpecifyKind(dateFrom, DateTimeKind.Utc));
             if (DateTime.TryParse(to, out var dateTo))
-                q = q.Where(l => l.OccurredAt <= dateTo.AddDays(1).ToUniversalTime());
+                q = q.Where(l => l.OccurredAt < DateTime.SpecifyKind(dateTo.AddDays(1), DateTimeKind.Utc));
+
+            // Compter AVANT Take pour refléter le total filtré réel
+            var filteredTotal = await q.CountAsync();
 
             var logs = await q.OrderByDescending(l => l.OccurredAt).Take(200).ToListAsync();
 
@@ -109,7 +124,8 @@ namespace SmartGPON.Web.Controllers
             ViewBag.FilterTech = tech;
             ViewBag.FilterFrom = from;
             ViewBag.FilterTo = to;
-            ViewBag.TotalCount = await Db.AuditLogs.CountAsync();
+            ViewBag.TotalCount = filteredTotal;
+            ViewBag.IsTruncated = filteredTotal > 200;
 
             return View(list);
         }

@@ -383,6 +383,14 @@ namespace SmartGPON.Web.Controllers
             await Db.SaveChangesAsync();
 
             await LogAsync(req.ProjetId, "ApproveDelete", "Resource", resource.Id, $"Suppression approuvée: {resource.NomFichier}");
+            try
+            {
+                await _notifSvc.SendAsync(req.RequestedByUserId,
+                    "Suppression approuvée",
+                    $"Votre demande de suppression du fichier \"{resource.NomFichier}\" a été approuvée.",
+                    entityType: "DeletionRequest", entityId: req.Id);
+            }
+            catch { /* non bloquant */ }
             TempData["Success"] = "Fichier supprimé après approbation.";
             return RedirectToAction(nameof(PendingDeletions), new { projetId = req.ProjetId });
         }
@@ -402,6 +410,14 @@ namespace SmartGPON.Web.Controllers
             await Db.SaveChangesAsync();
 
             await LogAsync(req.ProjetId, "RejectDelete", "Resource", req.ResourceId, $"Suppression rejetée: {req.Resource.NomFichier}");
+            try
+            {
+                await _notifSvc.SendAsync(req.RequestedByUserId,
+                    "Suppression refusée",
+                    $"Votre demande de suppression du fichier \"{req.Resource.NomFichier}\" a été refusée.",
+                    entityType: "DeletionRequest", entityId: req.Id);
+            }
+            catch { /* non bloquant */ }
             TempData["Info"] = "Demande de suppression rejetée.";
             return RedirectToAction(nameof(PendingDeletions), new { projetId = req.ProjetId });
         }

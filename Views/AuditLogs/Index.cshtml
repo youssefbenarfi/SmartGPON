@@ -13,7 +13,14 @@
       <h1 class="h4 mb-0 fw-500">
         <i class="bi bi-journal-text me-2"></i>Journal d'audit
         <span class="text-muted small ms-2" style="font-size:13px;font-weight:400">
-          — @Model.Count entrée(s) affichée(s) sur @(ViewBag.TotalCount ?? 0) au total
+          @if (ViewBag.IsTruncated == true)
+          {
+            <span>— 200 affichée(s) sur @(ViewBag.TotalCount ?? 0) correspondant aux filtres</span>
+          }
+          else
+          {
+            <span>— @Model.Count entrée(s) sur @(ViewBag.TotalCount ?? 0) correspondant aux filtres</span>
+          }
         </span>
       </h1>
     </div>
@@ -57,6 +64,14 @@
       </div>
     </form>
   </div>
+
+  @if (ViewBag.IsTruncated == true)
+  {
+    <div class="alert alert-warning d-flex align-items-center gap-2 py-2 mb-3" style="font-size:13px">
+      <i class="bi bi-exclamation-triangle-fill"></i>
+      <span>Résultats tronqués à 200 entrées. Affinez les filtres pour voir les entrées manquantes (@(ViewBag.TotalCount) correspondances au total).</span>
+    </div>
+  }
 
   <div class="sg-card">
     @if (Model.Any())

@@ -179,28 +179,34 @@ namespace SmartGPON.Infrastructure.Services
             catch (Exception ex) { _log.LogError(ex, "GetPendingAsync error"); throw; }
         }
 
+        public async Task<List<ApprovalRequest>> GetAllAsync()
+        {
+            try { return await _db.ApprovalRequests.Include(a => a.Projet).OrderByDescending(a => a.Id).ToListAsync(); }
+            catch (Exception ex) { _log.LogError(ex, "GetAllAsync error"); throw; }
+        }
+
         public async Task<ApprovalRequest> CreateAsync(ApprovalRequest request)
         {
             try { _db.ApprovalRequests.Add(request); await _db.SaveChangesAsync(); return request; }
             catch (Exception ex) { _log.LogError(ex, "CreateAsync error"); throw; }
         }
 
-        public async Task ApproveAsync(int id)
+        public async Task ApproveAsync(int id, string? commentaire = null)
         {
             try
             {
                 var r = await _db.ApprovalRequests.FindAsync(id);
-                if (r != null) { r.Status = 1; await _db.SaveChangesAsync(); }
+                if (r != null) { r.Status = 1; r.Commentaire = commentaire; await _db.SaveChangesAsync(); }
             }
             catch (Exception ex) { _log.LogError(ex, "ApproveAsync error"); throw; }
         }
 
-        public async Task RejectAsync(int id)
+        public async Task RejectAsync(int id, string? commentaire = null)
         {
             try
             {
                 var r = await _db.ApprovalRequests.FindAsync(id);
-                if (r != null) { r.Status = 2; await _db.SaveChangesAsync(); }
+                if (r != null) { r.Status = 2; r.Commentaire = commentaire; await _db.SaveChangesAsync(); }
             }
             catch (Exception ex) { _log.LogError(ex, "RejectAsync error"); throw; }
         }

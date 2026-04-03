@@ -278,6 +278,7 @@ namespace SmartGPON.Core.Entities
         [Required, MaxLength(100)] public string TargetType { get; set; } = string.Empty;
         [Required, MaxLength(100)] public string ActionType { get; set; } = string.Empty;
         public int Status { get; set; }  // Pending=0, Approved=1, Rejected=2
+        [MaxLength(500)] public string? Commentaire { get; set; }
 
         public Projet Projet { get; set; } = null!;
     }

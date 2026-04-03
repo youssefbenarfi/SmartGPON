@@ -47,9 +47,10 @@ namespace SmartGPON.Core.Interfaces
     {
         Task<List<ApprovalRequest>> GetByProjetAsync(int projetId);
         Task<List<ApprovalRequest>> GetPendingAsync();
+        Task<List<ApprovalRequest>> GetAllAsync();
         Task<ApprovalRequest> CreateAsync(ApprovalRequest request);
-        Task ApproveAsync(int id);
-        Task RejectAsync(int id);
+        Task ApproveAsync(int id, string? commentaire = null);
+        Task RejectAsync(int id, string? commentaire = null);
     }
 
     // ── Notification ────────────────────────────────────────

@@ -22,6 +22,7 @@ namespace SmartGPON.Infrastructure.Data
             await AddUserPosteType(db);
             await CreateNotificationsTable(db);
             await CreateGreetingsTable(db);
+            await AddApprovalCommentaireColumn(db);
         }
 
         private static async Task AddClientContactColumns(ApplicationDbContext db)
@@ -332,6 +333,18 @@ namespace SmartGPON.Infrastructure.Data
                         ON Greetings(ToUserId)
                     CREATE INDEX IX_Greetings_FromUserId_ToUserId
                         ON Greetings(FromUserId, ToUserId)
+                END
+                """);
+        }
+
+        private static async Task AddApprovalCommentaireColumn(ApplicationDbContext db)
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                IF NOT EXISTS (
+                    SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_NAME='ApprovalRequests' AND COLUMN_NAME='Commentaire')
+                BEGIN
+                    ALTER TABLE ApprovalRequests ADD Commentaire nvarchar(500) NULL
                 END
                 """);
         }
