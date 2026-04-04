@@ -139,3 +139,4 @@ C:\Projets\SmartGPON\obj\Debug\net8.0\refint\SmartGPON.dll
 C:\Projets\SmartGPON\obj\Debug\net8.0\SmartGPON.pdb
 C:\Projets\SmartGPON\obj\Debug\net8.0\SmartGPON.genruntimeconfig.cache
 C:\Projets\SmartGPON\obj\Debug\net8.0\ref\SmartGPON.dll
+C:\Projets\SmartGPON\obj\Debug\net8.0\SmartGPON.sourcelink.json
